@@ -24,11 +24,11 @@ after-startup-command = [
 	'workspace 1',
 ]
 
-# Notify SketchyBar immediately whenever AeroSpace switches workspace
+# Notify SketchyBar & restore centered floating windows whenever AeroSpace switches workspace
 exec-on-workspace-change = [
 	'/bin/bash',
 	'-c',
-	'/opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE',
+	'/opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE; /Users/lxh/.config/aerospace/center-window restore "$AEROSPACE_FOCUSED_WORKSPACE" 48 >/dev/null 2>&1 &',
 ]
 
 # Start AeroSpace at login
@@ -122,7 +122,7 @@ alt-l = 'focus right'
 alt-ctrl-f = 'fullscreen'
 # 焦点窗口居中三档循环：中(74%×84%) → 小(56%×67%) → 大(88%×92%)（alt-shift-c 一键恢复平铺）
 alt-ctrl-c = ['layout floating', 'exec-and-forget /Users/lxh/.config/aerospace/center-window cycle 48']
-alt-shift-c = 'layout tiling'
+alt-shift-c = ['layout tiling', 'exec-and-forget /Users/lxh/.config/aerospace/center-window untrack']
 
 # See: https://nikitabobko.github.io/AeroSpace/commands#move
 alt-shift-h = 'move left'

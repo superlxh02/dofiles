@@ -58,7 +58,7 @@ bash scripts/sync.sh push --reload
 
 | 目录 | 软件 | 核心内容 |
 |---|---|---|
-| [nvim/](nvim/) | **Neovim (SUPERNVIM)** | 基于 AstroNvim v5 深度定制：双栏 **SUPERNVIM** 启动首页、浮岛胶囊状态栏、平滑滚动与动态缩进线、Helix 悬浮快捷键卡、Catppuccin Mocha 全透明 DeepSeek 配色（[说明](nvim/lua/readme.md)） |
+| [nvim/](nvim/) | **Neovim (SUPERNVIM)** | 基于 AstroNvim v5 深度定制：全宽纵深 **SUPERNVIM** 启动首页、浮岛胶囊状态栏、平滑滚动与动态缩进线、Helix 悬浮快捷键卡、Catppuccin Mocha 全透明 DeepSeek 配色（[说明](nvim/lua/readme.md)） |
 | [neovide/](neovide/) | **Neovide** | 字体与图形参数配置（透明度 `0.78` + 模糊由 `nvim/lua/plugins/theme.lua` 联动控制） |
 | [yazi/](yazi/) | **Yazi** | 终端文件管理器完整配置（`yazi.toml`、`keymap.toml`、`init.lua`）与透明 `theme.toml` |
 | [btop/](btop/) | **btop** | `theme_background = False` 全透明配置 + 专属 `themes/deepseek-abyss.theme` |

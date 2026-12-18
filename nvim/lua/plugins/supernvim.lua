@@ -8,104 +8,106 @@
 -- =============================================================================
 
 local SUPERNVIM_HEADER = table.concat({
-  "███████╗██╗   ██╗██████╗ ███████╗██████╗ ",
-  "██╔════╝██║   ██║██╔══██╗██╔════╝██╔══██╗",
-  "███████╗██║   ██║██████╔╝█████╗  ██████╔╝",
-  "╚════██║██║   ██║██╔═══╝ ██╔══╝  ██╔══██╗",
-  "███████║╚██████╔╝██║     ███████╗██║  ██║",
-  "╚══════╝ ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═╝",
-  "    ███╗   ██╗██╗   ██╗██╗███╗   ███╗    ",
-  "    ████╗  ██║██║   ██║██║████╗ ████║    ",
-  "    ██╔██╗ ██║██║   ██║██║██╔████╔██║    ",
-  "    ██║╚██╗██║╚██╗ ██╔╝██║██║╚██╔╝██║    ",
-  "    ██║ ╚████║ ╚████╔╝ ██║██║ ╚═╝ ██║    ",
-  "    ╚═╝  ╚═══╝  ╚═══╝  ╚═╝╚═╝     ╚═╝    ",
-  "",
-  "   ✦  S U P E R N V I M  ·  A b y s s   G l a s s  ✦",
+  "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
+  "███████╗██╗   ██╗██████╗ ███████╗██████╗ ███╗   ██╗██╗   ██╗██╗███╗   ███╗",
+  "██╔════╝██║   ██║██╔══██╗██╔════╝██╔══██╗████╗  ██║██║   ██║██║████╗ ████║",
+  "███████╗██║   ██║██████╔╝█████╗  ██████╔╝██╔██╗ ██║██║   ██║██║██╔████╔██║",
+  "╚════██║██║   ██║██╔═══╝ ██╔══╝  ██╔══██╗██║╚██╗██║╚██╗ ██╔╝██║██║╚██╔╝██║",
+  "███████║╚██████╔╝██║     ███████╗██║  ██║██║ ╚████║ ╚████╔╝ ██║██║ ╚═╝ ██║",
+  "╚══════╝ ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝  ╚═══╝  ╚═╝╚═╝     ╚═╝",
+  "             ✦  S U P E R N V I M  ·  A b y s s   G l a s s  ✦            ",
+  "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━",
 }, "\n")
 
-local function workspace_badge()
+local function telemetry_bar()
   local cwd = vim.fn.fnamemodify(vim.fn.getcwd(), ":~")
-  if #cwd > 34 then cwd = "…" .. cwd:sub(-33) end
+  if #cwd > 28 then cwd = "…" .. cwd:sub(-27) end
+
   local branch = ""
   local git_head = vim.fn.findfile(".git/HEAD", ".;")
   if git_head ~= "" then
     local ok, lines = pcall(vim.fn.readfile, git_head, "", 1)
     if ok and lines[1] then
       local ref = lines[1]:match "^ref: refs/heads/(.+)$"
-      branch = ref and ("   " .. ref) or ""
+      branch = ref or ""
     end
   end
-  return {
+
+  local v = vim.version()
+  local ver = string.format("v%d.%d.%d", v.major, v.minor, v.patch)
+  local now = os.date "%H:%M"
+
+  local chunks = {
     { "󰉋 " .. cwd, hl = "SnacksDashboardTitle" },
-    { branch, hl = "SnacksDashboardIcon" },
   }
+  if branch ~= "" then
+    table.insert(chunks, { "   │   ", hl = "SnacksDashboardDir" })
+    table.insert(chunks, { " " .. branch, hl = "SnacksDashboardIcon" })
+  end
+  table.insert(chunks, { "   │   ", hl = "SnacksDashboardDir" })
+  table.insert(chunks, { " " .. ver, hl = "SnacksDashboardKey" })
+  table.insert(chunks, { "   │   ", hl = "SnacksDashboardDir" })
+  table.insert(chunks, { "󰥔 " .. now, hl = "SnacksDashboardSpecial" })
+  return chunks
 end
 
 ---@type LazySpec
 return {
-  -- 1. Snacks.nvim: Dual-pane SUPERNVIM Dashboard + Smooth Scroll + Animated Indent + Fancy UI
+  -- 1. Snacks.nvim: Spacious Vertical SUPERNVIM Dashboard + Smooth Scroll + Animated Indent + Fancy UI
   {
     "folke/snacks.nvim",
     opts = function(_, opts)
       opts.dashboard = {
-        width = 48,
-        pane_gap = 6,
+        width = 74,
+        row = nil,
         preset = {
           header = SUPERNVIM_HEADER,
           keys = {
-            { icon = " ", key = "f", desc = "Find File", action = ":lua Snacks.dashboard.pick('files')" },
-            { icon = " ", key = "w", desc = "Live Grep", action = ":lua Snacks.dashboard.pick('live_grep')" },
-            { icon = " ", key = "r", desc = "Recent Files", action = ":lua Snacks.dashboard.pick('oldfiles')" },
-            { icon = "󰉋 ", key = "e", desc = "File Explorer", action = ":Neotree toggle" },
-            { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
-            { icon = " ", key = "s", desc = "Restore Session", action = "<Leader>Sl" },
-            { icon = "󰒲 ", key = "l", desc = "Lazy Plugins", action = ":Lazy" },
-            { icon = "󱌣 ", key = "m", desc = "Mason Tools", action = ":Mason" },
-            { icon = " ", key = "q", desc = "Quit SuperNvim", action = ":qa" },
+            { icon = " ", key = "f", desc = "Find File          搜索文件", action = ":lua Snacks.dashboard.pick('files')" },
+            { icon = " ", key = "w", desc = "Live Grep          全局搜词", action = ":lua Snacks.dashboard.pick('live_grep')" },
+            { icon = " ", key = "r", desc = "Recent Files       最近打开", action = ":lua Snacks.dashboard.pick('oldfiles')" },
+            { icon = "󰉋 ", key = "e", desc = "File Explorer      文件目录树", action = ":Neotree toggle" },
+            { icon = " ", key = "n", desc = "New File           新建空白文件", action = ":ene | startinsert" },
+            { icon = " ", key = "s", desc = "Restore Session    恢复上次会话", action = "<Leader>Sl" },
+            { icon = "󰒲 ", key = "l", desc = "Lazy Plugins       插件管理", action = ":Lazy" },
+            { icon = "󱌣 ", key = "m", desc = "Mason Tools        LSP / 工具管理", action = ":Mason" },
+            { icon = " ", key = "q", desc = "Quit SuperNvim     退出", action = ":qa" },
           },
         },
         sections = {
-          -- Left Pane: Iconic SUPERNVIM Banner + Current Workspace/Branch + Startup Perf
-          { section = "header", pane = 1, padding = 1 },
+          { section = "header", padding = 1 },
           function()
             return {
-              pane = 1,
               align = "center",
-              padding = 1,
-              text = workspace_badge(),
+              padding = 2,
+              text = telemetry_bar(),
             }
           end,
-          { section = "startup", pane = 1, padding = 1 },
-
-          -- Right Pane: Quick Actions + Recent Files + Recent Projects
           {
-            pane = 2,
             icon = "⚡ ",
             title = "Quick Actions",
             section = "keys",
             indent = 2,
             gap = 0,
-            padding = 1,
+            padding = 2,
           },
           {
-            pane = 2,
             icon = "󰋚 ",
             title = "Recent Files",
             section = "recent_files",
             limit = 5,
             indent = 2,
-            padding = 1,
+            padding = 2,
           },
           {
-            pane = 2,
             icon = "󰙅 ",
             title = "Projects",
             section = "projects",
             limit = 4,
             indent = 2,
-            padding = 1,
+            padding = 2,
           },
+          { section = "startup", padding = 1 },
         },
       }
 

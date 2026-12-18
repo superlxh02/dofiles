@@ -1,108 +1,132 @@
 # dofiles
 
-个人 macOS 开发环境与 dotfiles 仓库，覆盖 Shell、终端、Tmux、Neovim、窗口管理、
-常用命令行工具，以及 C/C++、CMake、Go、Rust、Python、Java、前端和 Docker
-开发环境。
+个人 macOS 开发环境与全栈桌面/终端 dotfiles 仓库，统一采用 **DeepSeek Abyss Glass（深海冰蓝毛玻璃）** 视觉风格，覆盖平铺窗口管理、定制顶栏、启动器、终端与所有常用 TUI 工具，以及 C/C++、Rust、Go、Python、Java、前端和 Docker 开发环境。
+
+---
 
 ## 快速开始
 
-安装脚本仅支持 macOS。克隆仓库后，在仓库根目录执行：
+### 1. 新机一键安装与部署（macOS）
 
 ```bash
 bash scripts/install.sh
 ```
 
-执行前建议先阅读 [scripts/readme.md](scripts/readme.md)，了解将安装的软件、配置
-目标、备份位置和明确不会执行的操作。脚本需要网络连接；安装 Xcode Command
-Line Tools、Homebrew 或把 Fish 加入 `/etc/shells` 时，macOS 可能弹窗或要求 sudo。
+会安装 Homebrew 工具链、字体、桌面组件，并自动调用 `scripts/sync.sh push` 部署全部配置和编译 Swift 辅助工具。详情见 [scripts/readme.md](scripts/readme.md)。
 
-## 安装内容
+### 2. 日常配置双向同步
 
-| 范围 | 主要组件 |
-|---|---|
-| C/C++ 与构建 | Apple Command Line Tools、LLVM/LLDB、GCC、CMake、Ninja、Meson、ccache、cppcheck、autoconf、automake、libtool、pkgconf、nasm |
-| Go | Go 工具链；gopls、Delve 等由 Neovim/Mason 管理 |
-| Rust | rustup、stable toolchain、rust-analyzer、rust-src、rustfmt、Clippy |
-| Python | Homebrew Python、uv、Miniconda、`py-base-env`（Python 3.12） |
-| Java | OpenJDK 21 |
-| 前端 | Node.js、npm/npx、pnpm |
-| 容器 | macOS 14 及以上安装 OrbStack；旧版 macOS安装 Docker Desktop |
-| 编辑与终端 | Neovim、AstroNvim 配置、Kitty、Fish、Zsh/Oh My Zsh、Tmux |
-| 桌面工具 | AeroSpace、borders、Mononoki Nerd Font、Fastfetch |
+仓库提供独立的 [scripts/sync.sh](scripts/sync.sh)，方便随时检查差异或双向同步：
 
-另外会安装 Git、ripgrep、fd、fzf、bat、lsd、jq、yq、lazygit、ShellCheck 等常用
-命令行工具。
+```bash
+# 检查本机实时配置与仓库的同步状态
+bash scripts/sync.sh status
 
-## 脚本明确不会做什么
+# 把本机最新修改拉回仓库（准备 git commit）
+bash scripts/sync.sh pull
 
-- 不安装或部署 WezTerm；`wezterm/` 只保留为手动参考配置。
-- 不运行 `docker build`，不调用 `docker/build_images.py`，不构建任何 Dockerfile。
-- 不启动 OrbStack、Docker Desktop、容器或虚拟机。
-- 不自动启动 Neovim，也不执行 Lazy/Mason 的安装命令。
-- 不删除现有 Neovim 配置；只覆盖仓库明确管理的 Lua 文件。
-- 不复制 Fish 的 `fish_variables`，避免覆盖机器专属 universal variables。
+# 把仓库配置部署到本机（自动备份旧文件到 ~/.dofiles-backup/，并编译 Swift 工具）
+bash scripts/sync.sh push
 
-## 配置部署位置
+# 部署后顺带重载 AeroSpace、SketchyBar、Tmux、Vicinae
+bash scripts/sync.sh push --reload
+```
 
-已有目标文件内容不同时，会先备份到
-`~/.dofiles-backup/YYYYMMDD-HHMMSS/`，再部署新配置。
+---
 
-| 仓库内容 | 实际位置 |
-|---|---|
-| `zsh/.zshrc` | `~/.zshrc` |
-| `fish/config.fish` | `~/.config/fish/config.fish` |
-| `fish/fish_plugins`（存在时） | `~/.config/fish/fish_plugins` |
-| `kitty/kitty.conf` | `~/.config/kitty/kitty.conf` |
-| `kitty/current-theme.conf` | `~/.config/kitty/current-theme.conf` |
-| `tmux/.tmux.conf` | `~/.tmux.conf` |
-| `aerospace/.aerospace.toml` | `~/.aerospace.toml` |
-| `fastfetch/*.jsonc` | `~/.config/fastfetch/` |
-| `nvim/lua/` 中除 README 外的文件 | `~/.config/nvim/lua/` 对应路径 |
+## 按软件整理的目录结构
 
-如果 `~/.config/nvim` 不存在，脚本会先克隆 AstroNvim 模板；如果已经存在，则只
-合并本仓库的个性化配置，不清空原目录。
+### 桌面环境与启动器
 
-## 安装完成后
+| 目录 | 软件 | 核心内容 |
+|---|---|---|
+| [aerospace/](aerospace/) | **AeroSpace** | 平铺窗口配置 `.aerospace.toml`、数字工作区脚本，以及 `center-window.swift`（`Alt+Ctrl+C` 三档居中循环：中 `74%×84%` → 小 `56%×67%` → 大 `88%×92%`） |
+| [sketchybar/](sketchybar/) | **SketchyBar** | DeepSeek Abyss 悬浮毛玻璃顶栏（仅主屏显示，`sketchybarrc`、`colors.sh`、`menubar-guard.swift`、`icons/` 原版图标及 19 个 `plugins/`）：动态托盘（Clash / 微信 / AeroSpace 工作区角标与下拉切换 / OrbStack，仅运行时显示）、外接主屏居中灵动岛（多帧弹簧动效 + 4.5fps 律动波形）、CPU 波形图、网速、天气、音量滑块、月历 |
+| [vicinae/](vicinae/) | **Vicinae** | 原生启动器配置（纯系统毛玻璃 `material: blur` + `opacity: 0.0`）与定制冰蓝主题 `themes/deepseek-abyss.toml` |
 
-1. 重新打开终端，让 Homebrew 和工具链 PATH 生效。
-2. 如需把 Fish 设为默认 Shell，执行 `chsh -s "$(brew --prefix)/bin/fish"`。
-3. 手动打开 OrbStack 或 Docker Desktop，完成其首次初始化。
-4. 第一次打开 `nvim`，等待插件下载完成；需要时执行
-   `:Lazy sync`、`:MasonToolsInstallSync` 和 `:checkhealth`。
+### 终端、Shell 与复用器
 
-Neovim 的语言支持、调试方法和完整快捷键见
-[nvim/lua/readme.md](nvim/lua/readme.md)。
+| 目录 | 软件 | 核心内容 |
+|---|---|---|
+| [kitty/](kitty/) | **Kitty** | 毛玻璃透明配置（`background_opacity 0.78`、`background_blur 28`）与 `deepseek-abyss.conf` 主题（[说明](kitty/readme.md)） |
+| [fish/](fish/) | **Fish** | 主配置 `config.fish`（含 `fzf` 透明 DeepSeek 配色）、`conf.d/deepseek_theme.fish`、自定义提示符 `functions/fish_*prompt.fish` 与 Yazi 目录跳转函数 `y.fish`（[说明](fish/readme.md)） |
+| [zsh/](zsh/) | **Zsh** | Oh My Zsh、自动建议与语法高亮（[说明](zsh/readme.md)） |
+| [tmux/](tmux/) | **Tmux** | TPM + Catppuccin 透明状态栏（`@catppuccin_status_background "none"`）+ 透明窗格 + 跨 Neovim 导航（[说明](tmux/readme.md)） |
+| [fastfetch/](fastfetch/) | **Fastfetch** | 多套 JSONC 配置与自定义 `apple-logo.txt` |
 
-## 脚本
+### 编辑器与终端 UI（全部透明透出 Kitty 毛玻璃）
 
-| 脚本 | 说明 |
-|---|---|
-| [scripts/install.sh](scripts/install.sh) | macOS 软件安装、工具链初始化、旧配置备份和新配置部署 |
-| [scripts/brew-llvm.sh](scripts/brew-llvm.sh) | 按需 `source`，把 Homebrew LLVM 的 bin、lib、include 和 pkg-config 路径加入当前 Shell |
+| 目录 | 软件 | 核心内容 |
+|---|---|---|
+| [nvim/](nvim/) | **Neovim (AstroNvim)** | Catppuccin Mocha 全透明配置（主编辑区/浮窗/分割线/Neo-tree/Telescope/Snacks/状态栏均为透明）、语言与调试配置、快捷键（[说明](nvim/lua/readme.md)） |
+| [neovide/](neovide/) | **Neovide** | 字体与图形参数配置（透明度 `0.78` + 模糊由 `nvim/lua/plugins/theme.lua` 联动控制） |
+| [yazi/](yazi/) | **Yazi** | 终端文件管理器完整配置（`yazi.toml`、`keymap.toml`、`init.lua`）与透明 `theme.toml` |
+| [btop/](btop/) | **btop** | `theme_background = False` 全透明配置 + 专属 `themes/deepseek-abyss.theme` |
+| [htop/](htop/) | **htop** | 终端默认透明配色（`color_scheme=0`）与树状进程视图 |
+| [lazygit/](lazygit/) | **lazygit** | 圆角冰蓝边框 + 透明背景配色 |
+| [lazydocker/](lazydocker/) | **lazydocker** | 透明底 + 青蓝边框主题 |
+| [gitui/](gitui/) | **gitui** | `Reset` 透明底栏 + DeepSeek Abyss 高亮主题 `theme.ron` |
 
-详细说明见 [scripts/readme.md](scripts/readme.md)。
-
-## 目录
+### 脚本、容器与手动参考
 
 | 目录 | 说明 |
 |---|---|
-| [scripts](scripts/readme.md) | macOS 安装脚本、执行阶段、软件清单和安全边界 |
-| [nvim/lua](nvim/lua/readme.md) | AstroNvim 个性化覆盖、语言工具、调试和完整快捷键 |
-| [fish](fish/readme.md) | Fish 配置；安装脚本使用 Fisher 管理插件 |
-| [zsh](zsh/readme.md) | Zsh、Oh My Zsh、自动建议和语法高亮 |
-| [tmux](tmux/readme.md) | Tmux、TPM、Catppuccin 和跨 Neovim 面板导航 |
-| [kitty](kitty/readme.md) | Kitty 终端与快捷键配置 |
-| [aerospace](aerospace/.aerospace.toml) | AeroSpace 平铺窗口管理器配置 |
-| [fastfetch](fastfetch/) | Fastfetch 的多套 JSONC 配置 |
-| [docker](docker/readme.md) | Docker 开发镜像和手动构建说明；安装脚本不会自动构建 |
-| [wezterm](wezterm/readme.md) | 可选的手动参考配置；安装脚本不会处理 |
-| [spaceship](spaceship/readme.md) | 可选的 Spaceship prompt 使用说明 |
+| [scripts/](scripts/readme.md) | `install.sh`（macOS 完整初始化）、`sync.sh`（双向同步）、`brew-llvm.sh`（LLVM 环境辅助） |
+| [docker/](docker/readme.md) | 多场景开发 Dockerfile 与手动构建脚本（安装/同步脚本不自动构建） |
+| [wezterm/](wezterm/readme.md) | 手动参考配置（不自动部署） |
+| [spaceship/](spaceship/readme.md) | 可选 Spaceship prompt 配置说明 |
 
-## 手动部署
+---
 
-不使用一键脚本时，可以按“配置部署位置”表手动复制文件。Neovim 建议先备份
-`~/.config/nvim`，再按照 [Neovim 说明](nvim/lua/readme.md)初始化 AstroNvim 并
-合并本仓库的 `nvim/lua` 覆盖层。
+## 配置部署映射表
 
-Docker 镜像只按 [Docker 说明](docker/readme.md)手动构建，不属于 dotfiles
-安装流程。
+已有目标文件内容不同时，`sync.sh push` 会先备份到 `~/.dofiles-backup/YYYYMMDD-HHMMSS/`，再覆盖部署。
+
+| 仓库路径 | 本机实际路径 |
+|---|---|
+| `zsh/.zshrc` | `~/.zshrc` |
+| `fish/config.fish`、`fish_plugins`、`conf.d/`、`functions/` | `~/.config/fish/` 对应路径 |
+| `kitty/kitty.conf`、`deepseek-abyss.conf`、`current-theme.conf` | `~/.config/kitty/` |
+| `tmux/.tmux.conf` | `~/.tmux.conf` |
+| `aerospace/.aerospace.toml` | `~/.aerospace.toml` |
+| `aerospace/assign-numeric-workspace.sh`、`center-window.swift` | `~/.config/aerospace/`（自动编译 `center-window`） |
+| `sketchybar/*`（含 `plugins/`、`icons/`、`menubar-guard.swift`） | `~/.config/sketchybar/`（自动编译 `menubar-guard`） |
+| `vicinae/settings.json` | `~/.config/vicinae/settings.json` |
+| `vicinae/themes/deepseek-abyss.toml` | `~/.local/share/vicinae/themes/deepseek-abyss.toml` |
+| `nvim/lua/**`（除 `readme.md`） | `~/.config/nvim/lua/` 对应路径 |
+| `neovide/config.toml` | `~/.config/neovide/config.toml` |
+| `yazi/*` | `~/.config/yazi/` |
+| `btop/btop.conf`、`themes/deepseek-abyss.theme` | `~/.config/btop/` |
+| `htop/htoprc` | `~/.config/htop/htoprc` |
+| `lazygit/config.yml` | `~/Library/Application Support/lazygit/config.yml` |
+| `lazydocker/config.yml` | `~/.config/lazydocker/config.yml` |
+| `gitui/theme.ron` | `~/.config/gitui/theme.ron` |
+| `fastfetch/*.jsonc`、`apple-logo.txt` | `~/.config/fastfetch/` |
+
+---
+
+## 安全边界（明确排除的内容）
+
+为了避免泄露敏感信息和污染跨机器环境，仓库和同步脚本明确**不纳入**：
+
+* 含 API Key / Token 的配置（如 `opencode.json` 等）；
+* 机器专属运行态与数据库（如 `fish_variables`、`lazygit/state.yml`、`vicinae/*.db`、Neovim 插件缓存）；
+* 编译产物二进制（`aerospace/center-window`、`sketchybar/menubar-guard` 仅存 `.swift` 源码，部署时自动 `swiftc -O` 编译）；
+* 不自动构建 Docker 镜像，不自动启动 OrbStack / Neovim，也不覆盖 WezTerm 参考目录。
+
+---
+
+## 安装后常用收尾命令
+
+```bash
+# 启动 SketchyBar 顶栏
+brew services start sketchybar
+
+# 如需将 Fish 设为默认 Shell
+chsh -s "$(brew --prefix)/bin/fish"
+
+# 首次打开 Neovim 后可按需同步插件与 LSP
+# :Lazy sync / :MasonToolsInstallSync / :checkhealth
+```
+
+> 如需 SketchyBar 直接镜像原生菜单栏（含未读红点等），可在 macOS「系统设置 → 隐私与安全性 → 录屏与系统录音」中为 `sketchybar` 授权；当前默认使用从 `.app` 提取的原版图标，无需额外权限即可使用。

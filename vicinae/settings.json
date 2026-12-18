@@ -1,0 +1,34 @@
+{
+   "$schema": "https://vicinae.com/schemas/config.json",
+   "close_on_focus_loss": true,
+   "pop_to_root_on_close": true,
+   "font": {
+      "normal": {
+         "family": "auto"
+      }
+   },
+   "theme": {
+      "dark": {
+         "name": "deepseek-abyss"
+      },
+      "light": {
+         "name": "catppuccin-latte"
+      }
+   },
+   "launcher_window": {
+      "opacity": 0.0,
+      "material": "blur",
+      "rounding": 14,
+      "compact_mode": {
+         "enabled": false
+      },
+      "clock": {
+         "enabled": true,
+         "format": "HH:mm"
+      },
+      "size": {
+         "width": 760,
+         "height": 470
+      }
+   }
+}

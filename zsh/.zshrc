@@ -11,25 +11,24 @@ plugins=(
 
 source $ZSH/oh-my-zsh.sh
 export TERM=xterm-256color
-
-if command -v brew >/dev/null 2>&1; then
-	BREW_PREFIX="$(brew --prefix)"
-	export PATH="${BREW_PREFIX}/opt/llvm/bin:${BREW_PREFIX}/opt/rustup/bin:${BREW_PREFIX}/opt/openjdk@21/bin:${HOME}/.cargo/bin:${PATH}"
-	export JAVA_HOME="${BREW_PREFIX}/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home"
-
-	CONDA_SH="${BREW_PREFIX}/Caskroom/miniconda/base/etc/profile.d/conda.sh"
-	if [[ -f "${CONDA_SH}" ]]; then
-		source "${CONDA_SH}"
-		if [[ -d "${BREW_PREFIX}/Caskroom/miniconda/base/envs/py-base-env" ]]; then
-			conda activate py-base-env
-		fi
-	fi
-fi
+export  LDFLAGS="-L/opt/homebrew/opt/llvm/lib"
+export  CPPFLAGS="-I/opt/homebrew/opt/llvm/include"
+export CMAKE_C_COMPILER="/opt/homebrew/opt/llvm/bin/clang"
+export CMAKE_CXX_COMPILER="/opt/homebrew/opt/llvm/bin/clang++"
+source /opt/homebrew/Caskroom/miniconda/base/etc/profile.d/conda.sh
+conda activate py-base-env
 
 alias ls='lsd'
 alias cat='bat'
 alias t='tmux'
 alias apple-clang='/usr/bin/clang'
 alias apple-clang++='/usr/bin/clang++'
+alias ninja='/opt/homebrew/bin/ninja'
+#export STM32CubeMX_PATH=/Applications/STMicroelectronics/STM32CubeMX.app/Contents/Resources
 
-export STM32CubeMX_PATH=/Applications/STMicroelectronics/STM32CubeMX.app/Contents/Resources
+
+source /Users/lxh/workspace/cangjie/envsetup.sh 
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/lxh/.local/bin:$PATH"

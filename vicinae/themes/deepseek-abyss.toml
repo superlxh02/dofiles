@@ -1,0 +1,101 @@
+# DeepSeek Mist Glass — Low-Saturation Frosted Slate-Blue
+# Harmonized with SketchyBar (colors.sh) & the DeepSeek wallpaper without oversaturation
+
+[meta]
+name = "DeepSeek Mist Glass"
+description = "Calm, low-saturation frosted slate-blue glass harmonized with SketchyBar and wallpaper."
+variant = "dark"
+inherits = "vicinae-dark"
+
+[colors.core]
+background = "#1e2e4a"
+secondary_background = "#152138"
+foreground = "#f4f8ff"
+border = "#3a547d"
+accent = "#7aa8e0"
+accent_foreground = "#0f1726"
+
+[colors.main_window]
+border = { name = "#8cc8ff", opacity = 0.42 }
+footer = { background = { name = "#121e33", opacity = 0.25 } }
+
+[colors.settings_window]
+border = { name = "#7cc4ff", opacity = 0.32 }
+
+[colors.accents]
+blue = "#6e9bd6"
+cyan = "#7cc0e0"
+green = "#7ac7a8"
+yellow = "#dccca8"
+orange = "#d9a586"
+red = "#db8296"
+magenta = "#a69ed1"
+purple = "#9b92cc"
+
+[colors.syntax]
+keyword = "colors.accents.purple"
+control_flow = "colors.accents.magenta"
+function = "colors.accents.blue"
+type = "colors.accents.cyan"
+string = "colors.accents.green"
+number = "colors.accents.orange"
+constant = "colors.accents.yellow"
+attribute = "colors.accents.cyan"
+preprocessor = "colors.accents.magenta"
+special = "colors.accents.cyan"
+error = "colors.accents.red"
+comment = "#7d92b3"
+heading = "colors.accents.blue"
+emphasis = "colors.accents.magenta"
+link = "#8cbce8"
+link_target = "#a8ceef"
+inline_code = "colors.accents.yellow"
+marker = "colors.accents.cyan"
+
+[colors.shortcut]
+border = { name = "#8da6ce", opacity = 0.28 }
+
+[colors.text]
+default = "#f4f8ff"
+muted = "#b8cce8"
+placeholder = "#8ea6cc"
+danger = "#db8296"
+success = "#7ac7a8"
+selection = { background = { name = "#5b89cc", opacity = 0.45 }, foreground = "#f4f8ff" }
+
+[colors.text.links]
+default = "#8cbce8"
+visited = "#b0a6db"
+
+[colors.input]
+border = { name = "#7cc4ff", opacity = 0.18 }
+border_focus = { name = "#7cc4ff", opacity = 0.50 }
+border_error = "#db8296"
+
+[colors.button.primary]
+background = { name = "#263859", opacity = 0.50 }
+foreground = "#eef3fa"
+hover = { background = { name = "#4d78ba", opacity = 0.42 } }
+focus = { outline = { name = "#7cc4ff", opacity = 0.55 } }
+
+[colors.list.item.hover]
+foreground = "#f4f8ff"
+secondary_foreground = "#b8cae6"
+
+[colors.list.item.selection]
+background = { name = "#4e78ba", opacity = 0.32 }
+foreground = "#f4f8ff"
+secondary_background = { name = "#4e78ba", opacity = 0.44 }
+secondary_foreground = "#d4e4fa"
+
+[colors.grid.item]
+background = { name = "#22314d", opacity = 0.48 }
+hover = { outline = { name = "#7cc4ff", opacity = 0.42 } }
+selection = { outline = { name = "#7cc4ff", opacity = 0.65 } }
+
+[colors.scrollbars]
+background = { name = "#8da6ce", opacity = 0.28 }
+
+[colors.loading]
+bar = "#7cc4ff"
+spinner = "#b8d6f5"

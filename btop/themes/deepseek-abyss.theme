@@ -1,0 +1,75 @@
+# Theme: DeepSeek Abyss Glass (transparent via theme_background = False)
+# Synced with Kitty deepseek-abyss.conf & SketchyBar colors.sh
+
+# Main bg (ignored when theme_background = False)
+theme[main_bg]="#0C172B"
+
+# Main text color
+theme[main_fg]="#EAF2FF"
+
+# Title color for boxes
+theme[title]="#7CC4FF"
+
+# Highlight color for keyboard shortcuts
+theme[hi_fg]="#67D5FF"
+
+# Background color of selected item in processes box
+theme[selected_bg]="#214075"
+
+# Foreground color of selected item in processes box
+theme[selected_fg]="#F4F8FF"
+
+# Color of inactive/disabled text
+theme[inactive_fg]="#5C7199"
+
+# Misc colors for processes box
+theme[proc_misc]="#67D5FF"
+
+# Box outline colors
+theme[cpu_box]="#4D8BFF"
+theme[mem_box]="#7CC4FF"
+theme[net_box]="#6EE7B7"
+theme[proc_box]="#A79BFF"
+
+# Box divider line and small boxes line color
+theme[div_line]="#385585"
+
+# Temperature graph colors
+theme[temp_start]="#6EE7B7"
+theme[temp_mid]="#F6D8AE"
+theme[temp_end]="#FF7B9C"
+
+# CPU graph colors
+theme[cpu_start]="#67D5FF"
+theme[cpu_mid]="#4D8BFF"
+theme[cpu_end]="#FF7B9C"
+
+# Mem/Disk free meter
+theme[free_start]="#6EE7B7"
+theme[free_mid]="#67D5FF"
+theme[free_end]="#7CC4FF"
+
+# Mem/Disk cached meter
+theme[cached_start]="#7CC4FF"
+theme[cached_mid]="#A79BFF"
+theme[cached_end]="#C2B8FF"
+
+# Mem/Disk available meter
+theme[available_start]="#67D5FF"
+theme[available_mid]="#4D8BFF"
+theme[available_end]="#7CC4FF"
+
+# Mem/Disk used meter
+theme[used_start]="#4D8BFF"
+theme[used_mid]="#F6D8AE"
+theme[used_end]="#FF7B9C"
+
+# Download graph colors
+theme[download_start]="#6EE7B7"
+theme[download_mid]="#67D5FF"
+theme[download_end]="#7CC4FF"
+
+# Upload graph colors
+theme[upload_start]="#4D8BFF"
+theme[upload_mid]="#A79BFF"
+theme[upload_end]="#FF7B9C"

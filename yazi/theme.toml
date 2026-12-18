@@ -1,0 +1,135 @@
+# DeepSeek Abyss Glass theme for Yazi (transparent, synced with Kitty deepseek-abyss.conf)
+
+[mgr]
+cwd = { fg = "#67d5ff", bold = true }
+
+# Find
+find_keyword  = { fg = "#f6d8ae", bold = true, italic = true, underline = true }
+find_position = { fg = "#b0a6ff", bg = "reset", bold = true, italic = true }
+
+# Marker
+marker_copied   = { fg = "#6ee7b7", bg = "#6ee7b7" }
+marker_cut      = { fg = "#ff7b9c", bg = "#ff7b9c" }
+marker_marked   = { fg = "#67d5ff", bg = "#67d5ff" }
+marker_selected = { fg = "#f6d8ae", bg = "#f6d8ae" }
+
+# Count
+count_copied   = { fg = "#0c172b", bg = "#6ee7b7" }
+count_cut      = { fg = "#0c172b", bg = "#ff7b9c" }
+count_selected = { fg = "#0c172b", bg = "#f6d8ae" }
+
+# Border (matches Kitty active/inactive ice-blue glass borders)
+border_symbol = "│"
+border_style  = { fg = "#385585" }
+
+[indicator]
+parent  = { bg = "#162a4d" }
+current = { fg = "#f4f8ff", bg = "#214075", bold = true }
+preview = { underline = true }
+
+[tabs]
+active   = { fg = "#0c172b", bg = "#7cc4ff", bold = true }
+inactive = { fg = "#9bb0d4", bg = "reset" }
+sep_inner = { open = "", close = "" }
+sep_outer = { open = "", close = "" }
+
+[mode]
+normal_main = { fg = "#0c172b", bg = "#7cc4ff", bold = true }
+normal_alt  = { fg = "#7cc4ff", bg = "reset" }
+select_main = { fg = "#0c172b", bg = "#6ee7b7", bold = true }
+select_alt  = { fg = "#6ee7b7", bg = "reset" }
+unset_main  = { fg = "#0c172b", bg = "#ff7b9c", bold = true }
+unset_alt   = { fg = "#ff7b9c", bg = "reset" }
+
+[status]
+overall   = { fg = "#eaf2ff", bg = "reset" }
+sep_left  = { open = "", close = "" }
+sep_right = { open = "", close = "" }
+
+# Permissions
+perm_sep   = { fg = "#5c7199" }
+perm_type  = { fg = "#4d8bff" }
+perm_read  = { fg = "#f6d8ae" }
+perm_write = { fg = "#ff7b9c" }
+perm_exec  = { fg = "#6ee7b7" }
+
+# Progress
+progress_label  = { fg = "#f4f8ff", bold = true }
+progress_normal = { fg = "#7cc4ff", bg = "#162a4d" }
+progress_error  = { fg = "#ff7b9c", bg = "#162a4d" }
+
+[which]
+cols            = 3
+mask            = { bg = "reset" }
+cand            = { fg = "#67d5ff" }
+rest            = { fg = "#8da6ce" }
+desc            = { fg = "#eaf2ff" }
+separator       = "  "
+separator_style = { fg = "#4d8bff" }
+
+[confirm]
+border     = { fg = "#7cc4ff" }
+title      = { fg = "#67d5ff", bold = true }
+body       = { fg = "#eaf2ff" }
+list       = { fg = "#eaf2ff" }
+btn_yes    = { fg = "#0c172b", bg = "#6ee7b7", bold = true }
+btn_no     = { fg = "#eaf2ff", bg = "#1d3561" }
+btn_labels = ["  [Y]es  ", "  (N)o  "]
+
+[spot]
+border   = { fg = "#7cc4ff" }
+title    = { fg = "#67d5ff", bold = true }
+tbl_col  = { fg = "#7cc4ff" }
+tbl_cell = { fg = "#f6d8ae", reversed = true }
+
+[notify]
+title_info  = { fg = "#6ee7b7" }
+title_warn  = { fg = "#f6d8ae" }
+title_error = { fg = "#ff7b9c" }
+
+[pick]
+border   = { fg = "#7cc4ff" }
+active   = { fg = "#67d5ff", bold = true }
+inactive = { fg = "#eaf2ff" }
+
+[input]
+border   = { fg = "#7cc4ff" }
+title    = { fg = "#67d5ff", bold = true }
+value    = { fg = "#eaf2ff" }
+selected = { reversed = true }
+
+[cmp]
+border   = { fg = "#7cc4ff" }
+active   = { fg = "#0c172b", bg = "#7cc4ff", bold = true }
+inactive = { fg = "#eaf2ff" }
+
+[tasks]
+border  = { fg = "#7cc4ff" }
+title   = { fg = "#67d5ff", bold = true }
+hovered = { fg = "#67d5ff", underline = true }
+
+[help]
+on      = { fg = "#67d5ff" }
+run     = { fg = "#b0a6ff" }
+desc    = { fg = "#8da6ce" }
+hovered = { reversed = true, bold = true }
+footer  = { fg = "#0c172b", bg = "#7cc4ff" }
+
+[filetype]
+rules = [
+  # Images
+  { mime = "image/*", fg = "#b0a6ff" },
+
+  # Media
+  { mime = "{audio,video}/*", fg = "#f6d8ae" },
+
+  # Archives
+  { mime = "application/{zip,rar,7z*,tar,gzip,xz,zstd,bzip*,lzma,compress,archive,cpio,arj,xar,ms-cab*}", fg = "#ff7b9c" },
+
+  # Documents
+  { mime = "application/{pdf,doc,rtf}", fg = "#6ee7b7" },
+
+  # Fallback
+  { url = "*", fg = "#eaf2ff" },
+  { url = "*/", fg = "#7cc4ff", bold = true },
+]

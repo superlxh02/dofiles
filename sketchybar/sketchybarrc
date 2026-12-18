@@ -1,0 +1,838 @@
+#!/usr/bin/env bash
+# =============================================================================
+# SketchyBar — DeepSeek Abyss Studio Edition
+# - Bold, high-legibility floating glass islands (height=44 external / 34 notch)
+# - Live GPU-rendered CPU waveform graph + stacked net speed + weather
+# - 100% Native frosted-glass interactive popups (Slider, Audio Switcher,
+#   Monthly Calendar, Top Processes, Network/Proxy, Battery Health, Forecast)
+# - Buttery sin/tanh hover glows & elastic workspace animations
+# - Native macOS menu bar hover suppression (menubar-guard, hold ⌥ to bypass)
+# =============================================================================
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+CONFIG_DIR="$HOME/.config/sketchybar"
+PLUGIN_DIR="$CONFIG_DIR/plugins"
+
+source "$CONFIG_DIR/colors.sh"
+
+# -----------------------------------------------------------------------------
+# 1. Bar Canvas — Transparent, Bold, Notch-Adapted, Above Native Menu Bar
+# -----------------------------------------------------------------------------
+sketchybar --bar \
+    position=top \
+    height=44 \
+    notch_display_height=34 \
+    notch_width=192 \
+    notch_offset=0 \
+    margin=0 \
+    y_offset=4 \
+    color="$TRANSPARENT" \
+    border_width=0 \
+    blur_radius=0 \
+    shadow=off \
+    padding_left=12 \
+    padding_right=12 \
+    display=main \
+    topmost=on \
+    sticky=on \
+    font_smoothing=on
+
+# -----------------------------------------------------------------------------
+# 2. Global Defaults — Crisp Larger Typography & Frosted Glass Popups
+# -----------------------------------------------------------------------------
+sketchybar --default \
+    updates=when_shown \
+    icon.font="$FONT_ICON:Bold:16.0" \
+    icon.color="$ICE_BLUE" \
+    icon.padding_left=6 \
+    icon.padding_right=4 \
+    label.font="$FONT_LABEL:Medium:13.5" \
+    label.color="$PEARL_WHITE" \
+    label.padding_left=3 \
+    label.padding_right=6 \
+    padding_left=2 \
+    padding_right=2 \
+    background.height=32 \
+    background.corner_radius=12 \
+    background.drawing=off \
+    popup.background.color="$POPUP_BG" \
+    popup.background.border_color="$POPUP_BORDER" \
+    popup.background.border_width=1 \
+    popup.background.corner_radius=14 \
+    popup.blur_radius=36 \
+    popup.y_offset=8 \
+    popup.background.shadow.drawing=on
+
+# =============================================================================
+# 3. LEFT ISLAND 1 — DeepSeek Control Center Orb + AeroSpace Workspaces
+# =============================================================================
+sketchybar --add item deepseek_logo left \
+    --set deepseek_logo \
+        icon="" \
+        icon.font="$FONT_ICON:Bold:17.5" \
+        icon.color="$STAR_CYAN" \
+        icon.padding_left=12 \
+        icon.padding_right=10 \
+        label.drawing=off \
+        padding_left=0 \
+        padding_right=0 \
+        popup.align=left \
+        script="$PLUGIN_DIR/logo_menu.sh" \
+    --subscribe deepseek_logo mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+# Native Control Center Popup Items
+sketchybar \
+    --add item menu.header popup.deepseek_logo \
+    --set menu.header \
+        icon="✦" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="DeepSeek Abyss" label.font="$FONT_LABEL:Semibold:13.0" label.color="$PEARL_WHITE" label.padding_right=14 \
+        background.height=30 \
+    --add item menu.guard popup.deepseek_logo \
+    --set menu.guard \
+        icon="󰣇" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="原生顶栏拦截：已开启" label.padding_right=14 background.height=30 \
+        click_script="$PLUGIN_DIR/logo_menu.sh toggle_guard" \
+    --add item menu.caff popup.deepseek_logo \
+    --set menu.caff \
+        icon="󰅶" icon.color="$MUTED_SLATE" icon.padding_left=12 icon.padding_right=8 \
+        label="屏幕常亮模式：已关闭" label.padding_right=14 background.height=30 \
+        click_script="$PLUGIN_DIR/logo_menu.sh toggle_caff" \
+    --add item menu.center popup.deepseek_logo \
+    --set menu.center \
+        icon="󰘖" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="焦点窗口居中循环 (Alt+Ctrl+C)" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set deepseek_logo popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
+    --add item menu.reload_bar popup.deepseek_logo \
+    --set menu.reload_bar \
+        icon="󰑐" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="重载 SketchyBar" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set deepseek_logo popup.drawing=off; sketchybar --reload" \
+    --add item menu.reload_wm popup.deepseek_logo \
+    --set menu.reload_wm \
+        icon="󰜉" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="重载 AeroSpace" label.padding_right=14 background.height=30 \
+        click_script="aerospace reload-config; sketchybar --set deepseek_logo popup.drawing=off; sketchybar --trigger aerospace_workspace_change" \
+    --add item menu.lock popup.deepseek_logo \
+    --set menu.lock \
+        icon="󰌾" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
+        label="立即锁屏" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set deepseek_logo popup.drawing=off; pmset displaysleepnow"
+
+# Subtle divider inside Island 1
+sketchybar --add item logo_sep left \
+    --set logo_sep \
+        icon="│" \
+        icon.color="$SEP_COLOR" \
+        icon.font="$FONT_NUM:Light:15.0" \
+        icon.padding_left=0 \
+        icon.padding_right=4 \
+        label.drawing=off \
+        padding_left=0 \
+        padding_right=0
+
+# AeroSpace event + batch workspace items
+sketchybar --add event aerospace_workspace_change
+
+SPACE_ARGS=()
+SPACE_NAMES=()
+while IFS= read -r sid; do
+    [ -z "$sid" ] && continue
+    SPACE_NAMES+=("space.$sid")
+    SPACE_ARGS+=(
+        --add item "space.$sid" left
+        --set "space.$sid"
+            drawing=off
+            icon="$sid"
+            icon.font="$FONT_NUM:SemiBold:12.5"
+            label.font="$FONT_APP:Regular:15.0"
+            label.y_offset=-1
+            label.padding_left=2
+            padding_left=2
+            padding_right=2
+            click_script="aerospace workspace '$sid'"
+    )
+done < <(aerospace list-workspaces --all 2>/dev/null)
+
+if [ ${#SPACE_ARGS[@]} -gt 0 ]; then
+    sketchybar "${SPACE_ARGS[@]}"
+fi
+
+sketchybar --add item left_island_pad left \
+    --set left_island_pad width=6 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
+
+sketchybar --add bracket left_island deepseek_logo logo_sep "${SPACE_NAMES[@]}" left_island_pad \
+    --set left_island \
+        background.drawing=on \
+        background.color="$ISLAND_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32
+
+# Event-driven AeroSpace observer
+sketchybar --add item aerospace_observer left \
+    --set aerospace_observer \
+        drawing=off width=0 updates=on update_freq=5 \
+        script="$PLUGIN_DIR/aerospace.sh" \
+    --subscribe aerospace_observer aerospace_workspace_change front_app_switched space_windows_change system_woke
+
+sketchybar --add item left_gap1 left \
+    --set left_gap1 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
+
+# =============================================================================
+# 4. LEFT ISLAND 2 — Active App + Native AeroSpace Window Control Popup
+# =============================================================================
+sketchybar --add item front_app left \
+    --set front_app \
+        icon.font="$FONT_APP:Regular:16.5" \
+        icon.color="$STAR_CYAN" \
+        icon.y_offset=-1 \
+        icon.padding_left=11 \
+        icon.padding_right=6 \
+        label.font="$FONT_LABEL:Semibold:13.5" \
+        label.color="$PEARL_WHITE" \
+        label.padding_right=12 \
+        label.max_chars=18 \
+        background.drawing=on \
+        background.color="$ISLAND_SUB_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32 \
+        popup.align=left \
+        script="$PLUGIN_DIR/front_app.sh" \
+    --subscribe front_app front_app_switched mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item win.center popup.front_app \
+    --set win.center icon="󰘖" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="居中循环 中/小/大  (Alt+Ctrl+C)" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set front_app popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
+    --add item win.tile popup.front_app \
+    --set win.tile icon="󰕰" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="恢复平铺布局  (Alt+Shift+C)" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set front_app popup.drawing=off; aerospace layout tiling" \
+    --add item win.full popup.front_app \
+    --set win.full icon="󰊓" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="切换全屏  (Alt+Ctrl+F)" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set front_app popup.drawing=off; aerospace fullscreen" \
+    --add item win.nextmon popup.front_app \
+    --set win.nextmon icon="󰹑" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="移至下一显示器" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set front_app popup.drawing=off; aerospace move-node-to-monitor --wrap-around next; aerospace focus-monitor --wrap-around next" \
+    --add item win.balance popup.front_app \
+    --set win.balance icon="󰃚" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="均衡当前工作区窗口大小" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set front_app popup.drawing=off; aerospace balance-sizes"
+
+sketchybar --add item left_gap2 left \
+    --set left_gap2 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
+
+# =============================================================================
+# 5. LEFT ISLAND 3 — Live Weather Pill + Native 3-Day Forecast Popup
+# =============================================================================
+sketchybar --add item weather left \
+    --set weather \
+        update_freq=900 \
+        icon="󰖐" \
+        icon.font="$FONT_ICON:Bold:17.0" \
+        icon.color="$WARM_PEARL" \
+        icon.padding_left=11 \
+        icon.padding_right=5 \
+        label="--°" \
+        label.font="$FONT_NUM:SemiBold:13.0" \
+        label.color="$SOFT_WHITE" \
+        label.padding_right=11 \
+        background.drawing=on \
+        background.color="$ISLAND_SUB_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32 \
+        popup.align=left \
+        script="$PLUGIN_DIR/weather.sh" \
+    --subscribe weather mouse.clicked mouse.entered mouse.exited mouse.exited.global system_woke
+
+sketchybar \
+    --add item weather.pop.now popup.weather \
+    --set weather.pop.now icon="󰖐" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="正在获取天气…" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item weather.pop.detail popup.weather \
+    --set weather.pop.detail icon="󰖎" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="体感 · 湿度 · 风速" label.color="$MUTED_SLATE" label.padding_right=14 background.height=28 \
+    --add item weather.pop.d0 popup.weather \
+    --set weather.pop.d0 icon="󰃭" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="今天：--° ~ --°C" label.padding_right=14 background.height=28 \
+    --add item weather.pop.d1 popup.weather \
+    --set weather.pop.d1 icon="󰃮" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="明天：--° ~ --°C" label.padding_right=14 background.height=28 \
+    --add item weather.pop.d2 popup.weather \
+    --set weather.pop.d2 icon="󰃯" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="后天：--° ~ --°C" label.padding_right=14 background.height=28 \
+    --add item weather.pop.refresh popup.weather \
+    --set weather.pop.refresh icon="󰑐" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="立即刷新天气" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/weather.sh force_refresh"
+
+# =============================================================================
+# 5B. CENTER DYNAMIC ISLAND (灵动岛) — Non-Notch Main Monitor (display=1) ONLY!
+#     Bouncy "duang-duang" spring animation for music & video playback
+# =============================================================================
+sketchybar --add item dynamic_island center \
+    --set dynamic_island \
+        display=1 \
+        drawing=off \
+        updates=on \
+        update_freq=1 \
+        icon="▁▄█▆▂" \
+        icon.font="$FONT_NUM:Bold:14.0" \
+        icon.color="$STAR_CYAN" \
+        icon.padding_left=14 \
+        icon.padding_right=8 \
+        label="" \
+        label.font="$FONT_LABEL:Semibold:13.5" \
+        label.color="$PEARL_WHITE" \
+        label.padding_right=14 \
+        label.max_chars=28 \
+        background.drawing=on \
+        background.color=0xec0c1a36 \
+        background.border_color=0xaa7cc4ff \
+        background.border_width=1 \
+        background.corner_radius=17 \
+        background.height=34 \
+        popup.align=center \
+        popup.y_offset=10 \
+        script="$PLUGIN_DIR/dynamic_island.sh" \
+    --subscribe dynamic_island media_change display_change system_woke mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+# Dynamic Island Expanded Media Card Popup
+sketchybar \
+    --add item island.pop.art popup.dynamic_island \
+    --set island.pop.art drawing=off icon.drawing=off label.drawing=off \
+        background.drawing=on background.height=104 background.corner_radius=10 \
+        padding_left=14 padding_right=14 \
+    --add item island.pop.title popup.dynamic_island \
+    --set island.pop.title icon="󰎈" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8 \
+        label="正在播放" label.font="$FONT_LABEL:Semibold:13.5" label.color="$PEARL_WHITE" label.padding_right=14 background.height=30 \
+    --add item island.pop.artist popup.dynamic_island \
+    --set island.pop.artist icon="󰠃" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8 \
+        label="媒体来源" label.font="$FONT_LABEL:Regular:12.5" label.color="$MUTED_SLATE" label.padding_right=14 background.height=26 \
+    --add item island.pop.prev popup.dynamic_island \
+    --set island.pop.prev icon="󰒮" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8 \
+        label="上一曲 / 后退" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/dynamic_island.sh prev" \
+    --add item island.pop.play popup.dynamic_island \
+    --set island.pop.play icon="󰏤" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8 \
+        label="暂停 / 播放" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/dynamic_island.sh toggle" \
+    --add item island.pop.next popup.dynamic_island \
+    --set island.pop.next icon="󰒭" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8 \
+        label="下一曲 / 前进" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/dynamic_island.sh next"
+
+# =============================================================================
+# 6. RIGHT ISLAND 4 (Far Right) — DeepSeek Sapphire Clock + Monthly Calendar Popup
+# =============================================================================
+sketchybar --add item clock right \
+    --set clock \
+        update_freq=10 \
+        icon="✦" \
+        icon.font="$FONT_ICON:Bold:14.0" \
+        icon.color="$STAR_CYAN" \
+        icon.padding_left=12 \
+        icon.padding_right=6 \
+        label.font="$FONT_LABEL:Semibold:13.5" \
+        label.color="$PEARL_WHITE" \
+        label.padding_right=12 \
+        background.drawing=on \
+        background.color="$CLOCK_BG" \
+        background.border_color="$CLOCK_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32 \
+        padding_left=8 \
+        padding_right=0 \
+        popup.align=right \
+        script="$PLUGIN_DIR/clock_cal.sh" \
+    --subscribe clock system_woke mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+# Native Monthly Calendar Grid Popup
+sketchybar \
+    --add item cal.header popup.clock \
+    --set cal.header icon="✦" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=6 \
+        label="2026年 12月" label.font="$FONT_LABEL:Semibold:13.5" label.color="$PEARL_WHITE" label.padding_right=14 background.height=32 \
+    --add item cal.dow popup.clock \
+    --set cal.dow icon.drawing=off label=" 日   一   二   三   四   五   六 " \
+        label.font="$FONT_NUM:Bold:12.0" label.color="$ICE_BLUE" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.w1 popup.clock --set cal.w1 icon.drawing=off label.font="$FONT_NUM:Medium:12.5" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.w2 popup.clock --set cal.w2 icon.drawing=off label.font="$FONT_NUM:Medium:12.5" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.w3 popup.clock --set cal.w3 icon.drawing=off label.font="$FONT_NUM:Medium:12.5" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.w4 popup.clock --set cal.w4 icon.drawing=off label.font="$FONT_NUM:Medium:12.5" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.w5 popup.clock --set cal.w5 icon.drawing=off label.font="$FONT_NUM:Medium:12.5" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.w6 popup.clock --set cal.w6 drawing=off icon.drawing=off label.font="$FONT_NUM:Medium:12.5" label.padding_left=14 label.padding_right=14 background.height=24 \
+    --add item cal.footer popup.clock \
+    --set cal.footer icon="󱎫" icon.color="$MUTED_SLATE" icon.padding_left=14 icon.padding_right=6 \
+        label="系统运行时间" label.font="$FONT_LABEL:Regular:12.0" label.color="$MUTED_SLATE" label.padding_right=14 background.height=28
+
+# =============================================================================
+# 7. RIGHT ISLAND 3 — Controls Island (Caffeinate · Volume Slider · Battery Health)
+# =============================================================================
+sketchybar --add item battery right \
+    --set battery \
+        update_freq=60 \
+        icon="󰁹" \
+        icon.font="$FONT_ICON:Bold:16.5" \
+        icon.color="$ICE_BLUE" \
+        icon.padding_left=5 \
+        icon.padding_right=4 \
+        label.font="$FONT_NUM:SemiBold:13.0" \
+        label.color="$SOFT_WHITE" \
+        label.padding_right=12 \
+        padding_left=0 \
+        padding_right=0 \
+        popup.align=right \
+        script="$PLUGIN_DIR/battery.sh" \
+    --subscribe battery system_woke power_source_change mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item batt.pop.status popup.battery \
+    --set batt.pop.status icon="󰂄" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="100% · 已充满" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item batt.pop.source popup.battery \
+    --set batt.pop.source icon="󰚥" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="供电来源" label.padding_right=14 background.height=28 \
+    --add item batt.pop.time popup.battery \
+    --set batt.pop.time icon="󱎫" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="剩余时间" label.padding_right=14 background.height=28 \
+    --add item batt.pop.health popup.battery \
+    --set batt.pop.health icon="󰣐" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="循环与健康度" label.padding_right=14 background.height=28
+
+# Volume with Scroll Wheel + Native Draggable Slider + Audio Device Switcher Popup
+sketchybar --add item volume right \
+    --set volume \
+        icon="󰕾" \
+        icon.font="$FONT_ICON:Bold:16.5" \
+        icon.color="$ICE_BLUE" \
+        icon.padding_left=6 \
+        icon.padding_right=4 \
+        label.font="$FONT_NUM:SemiBold:13.0" \
+        label.color="$SOFT_WHITE" \
+        label.padding_right=6 \
+        padding_left=0 \
+        padding_right=0 \
+        popup.align=right \
+        script="$PLUGIN_DIR/volume.sh" \
+    --subscribe volume volume_change mouse.clicked mouse.scrolled mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item volume.pop.header popup.volume \
+    --set volume.pop.header icon="󰕾" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="音量控制  (点击静音 / 拖动滑块)" label.font="$FONT_LABEL:Semibold:13.0" label.padding_right=12 background.height=30 \
+        click_script="$PLUGIN_DIR/volume.sh toggle_mute" \
+    --add slider volume.slider popup.volume 190 \
+    --set volume.slider \
+        slider.highlight_color="$ACTIVE_BG" \
+        slider.background.height=8 \
+        slider.background.corner_radius=4 \
+        slider.background.color=0x557cc4ff \
+        slider.knob="●" \
+        slider.knob.font="$FONT_ICON:Bold:15.0" \
+        slider.knob.color="$PEARL_WHITE" \
+        slider.knob.drawing=on \
+        padding_left=14 padding_right=14 \
+        background.height=30 \
+        script="$PLUGIN_DIR/volume.sh slider_drag" \
+    --subscribe volume.slider mouse.clicked \
+    --add item volume.pop.devheader popup.volume \
+    --set volume.pop.devheader icon="󰓃" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="输出设备（点击切换）" label.font="$FONT_LABEL:Medium:12.0" label.color="$MUTED_SLATE" label.padding_right=12 background.height=24
+
+# Inline 1-Click Caffeinate Toggle
+sketchybar --add item caffeinate right \
+    --set caffeinate \
+        icon="󰛊" \
+        icon.font="$FONT_ICON:Bold:16.0" \
+        icon.color="$MUTED_SLATE" \
+        icon.padding_left=8 \
+        icon.padding_right=8 \
+        label.drawing=off \
+        background.height=24 \
+        background.corner_radius=8 \
+        padding_left=4 \
+        padding_right=2 \
+        script="$PLUGIN_DIR/caffeinate.sh" \
+    --subscribe caffeinate mouse.clicked mouse.entered mouse.exited
+
+sketchybar --add bracket ctrl_island caffeinate volume battery \
+    --set ctrl_island \
+        background.drawing=on \
+        background.color="$ISLAND_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32
+
+sketchybar --add item right_gap1 right \
+    --set right_gap1 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
+
+# =============================================================================
+# 7B. RIGHT TRAY ISLAND — Dynamic Running App Icons (Clash · WeChat · AeroSpace · OrbStack)
+#     Only shows icons for apps that are currently running; hides automatically when quit
+# =============================================================================
+sketchybar --add item tray_observer right \
+    --set tray_observer \
+        drawing=off \
+        width=0 \
+        updates=on \
+        update_freq=3 \
+        script="$PLUGIN_DIR/tray_apps.sh" \
+    --subscribe tray_observer front_app_switched system_woke
+
+sketchybar --add item tray.pad_r right \
+    --set tray.pad_r \
+        drawing=off \
+        width=4 \
+        icon.drawing=off \
+        label.drawing=off \
+        padding_left=0 \
+        padding_right=0
+
+sketchybar --add item tray.orbstack right \
+    --set tray.orbstack \
+        drawing=off \
+        icon.drawing=off \
+        label.drawing=off \
+        width=26 \
+        background.drawing=on \
+        background.color="$TRANSPARENT" \
+        background.image="$CONFIG_DIR/icons/orbstack_menubar.png" \
+        background.image.drawing=on \
+        background.image.scale=0.22 \
+        padding_left=2 \
+        padding_right=2 \
+        popup.align=right \
+        script="$PLUGIN_DIR/tray_apps.sh" \
+    --subscribe tray.orbstack mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item orb.pop.status popup.tray.orbstack \
+    --set orb.pop.status icon=":orbstack:" icon.font="$FONT_APP:Regular:15.0" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="OrbStack · 运行中" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item orb.pop.open popup.tray.orbstack \
+    --set orb.pop.open icon="󰏌" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="打开 OrbStack" label.padding_right=14 background.height=28 \
+        click_script="sketchybar --set tray.orbstack popup.drawing=off; open -a OrbStack" \
+    --add item orb.pop.quit popup.tray.orbstack \
+    --set orb.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
+        label="退出 OrbStack" label.padding_right=14 background.height=28 \
+        click_script="sketchybar --set tray.orbstack popup.drawing=off; osascript -e 'quit app \"OrbStack\"'"
+
+sketchybar --add item tray.aerospace right \
+    --set tray.aerospace \
+        drawing=off \
+        icon="1" \
+        icon.font="$FONT_NUM:Bold:12.5" \
+        icon.color="$PEARL_WHITE" \
+        icon.padding_left=7 \
+        icon.padding_right=7 \
+        label.drawing=off \
+        background.drawing=on \
+        background.color=0x552563eb \
+        background.border_color=0xaa7cc4ff \
+        background.border_width=1 \
+        background.height=22 \
+        background.corner_radius=6 \
+        padding_left=4 \
+        padding_right=4 \
+        popup.align=right \
+        script="$PLUGIN_DIR/tray_apps.sh" \
+    --subscribe tray.aerospace aerospace_workspace_change mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+AERO_POP_ARGS=(
+    --add item aero.pop.status popup.tray.aerospace
+    --set aero.pop.status icon="󰕰" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8
+        label="AeroSpace · Workspace" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30
+)
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    AERO_POP_ARGS+=(
+        --add item "aero.pop.ws${i}" popup.tray.aerospace
+        --set "aero.pop.ws${i}" drawing=off icon="○" icon.font="$FONT_NUM:Bold:12.0" icon.color="$MUTED_SLATE"
+            icon.padding_left=12 icon.padding_right=8
+            label="" label.font="$FONT_LABEL:Regular:12.5" label.color="$SOFT_WHITE" label.padding_right=14
+            background.height=26
+    )
+done
+AERO_POP_ARGS+=(
+    --add item aero.pop.reload popup.tray.aerospace
+    --set aero.pop.reload icon="󰜉" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8
+        label="重载 AeroSpace 配置" label.padding_right=14 background.height=28
+        click_script="sketchybar --set tray.aerospace popup.drawing=off; aerospace reload-config; sketchybar --trigger aerospace_workspace_change"
+    --add item aero.pop.balance popup.tray.aerospace
+    --set aero.pop.balance icon="󰃚" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8
+        label="均衡当前工作区窗口" label.padding_right=14 background.height=28
+        click_script="sketchybar --set tray.aerospace popup.drawing=off; aerospace balance-sizes"
+    --add item aero.pop.quit popup.tray.aerospace
+    --set aero.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8
+        label="退出 AeroSpace" label.padding_right=14 background.height=28
+        click_script="sketchybar --set tray.aerospace popup.drawing=off; osascript -e 'quit app \"AeroSpace\"'"
+)
+sketchybar "${AERO_POP_ARGS[@]}"
+
+sketchybar --add item tray.wechat right \
+    --set tray.wechat \
+        drawing=off \
+        icon=":wechat:" \
+        icon.font="$FONT_APP:Regular:16.0" \
+        icon.color="$MINT_GREEN" \
+        icon.y_offset=-1 \
+        icon.padding_left=6 \
+        icon.padding_right=6 \
+        label.drawing=off \
+        padding_left=0 \
+        padding_right=0 \
+        popup.align=right \
+        script="$PLUGIN_DIR/tray_apps.sh" \
+    --subscribe tray.wechat mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item wechat.pop.open popup.tray.wechat \
+    --set wechat.pop.open icon=":wechat:" icon.font="$FONT_APP:Regular:15.0" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="打开 / 切换到微信" label.padding_right=14 background.height=30 \
+        click_script="sketchybar --set tray.wechat popup.drawing=off; open -a WeChat" \
+    --add item wechat.pop.hide popup.tray.wechat \
+    --set wechat.pop.hide icon="󰛀" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="隐藏微信窗口" label.padding_right=14 background.height=28 \
+        click_script="sketchybar --set tray.wechat popup.drawing=off; osascript -e 'tell application \"System Events\" to set visible of process \"WeChat\" to false'" \
+    --add item wechat.pop.quit popup.tray.wechat \
+    --set wechat.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
+        label="退出微信" label.padding_right=14 background.height=28 \
+        click_script="sketchybar --set tray.wechat popup.drawing=off; osascript -e 'quit app \"WeChat\"'"
+
+sketchybar --add item tray.clash right \
+    --set tray.clash \
+        drawing=off \
+        icon.drawing=off \
+        label.drawing=off \
+        width=26 \
+        background.drawing=on \
+        background.color="$TRANSPARENT" \
+        background.image="$CONFIG_DIR/icons/clash.png" \
+        background.image.drawing=on \
+        background.image.scale=0.24 \
+        padding_left=2 \
+        padding_right=2 \
+        popup.align=right \
+        script="$PLUGIN_DIR/tray_apps.sh" \
+    --subscribe tray.clash mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item clash.pop.status popup.tray.clash \
+    --set clash.pop.status icon="󰒍" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="Clash Verge" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item clash.pop.proxy popup.tray.clash \
+    --set clash.pop.proxy icon="󰖩" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="系统代理状态" label.padding_right=14 background.height=28 \
+    --add item clash.pop.rule popup.tray.clash \
+    --set clash.pop.rule icon="󰓅" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="切换：规则模式 (Rule)" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh clash_mode rule" \
+    --add item clash.pop.global popup.tray.clash \
+    --set clash.pop.global icon="󰇧" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="切换：全局模式 (Global)" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh clash_mode global" \
+    --add item clash.pop.direct popup.tray.clash \
+    --set clash.pop.direct icon="󰁔" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="切换：直连模式 (Direct)" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh clash_mode direct" \
+    --add item clash.pop.open popup.tray.clash \
+    --set clash.pop.open icon="󰏌" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="打开 Clash Verge 主界面" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh clash_open"
+
+sketchybar --add item tray.pad_l right \
+    --set tray.pad_l \
+        drawing=off \
+        width=4 \
+        icon.drawing=off \
+        label.drawing=off \
+        padding_left=0 \
+        padding_right=0
+
+sketchybar --add bracket tray_island tray.pad_l tray.clash tray.wechat tray.aerospace tray.orbstack tray.pad_r \
+    --set tray_island \
+        background.drawing=off \
+        background.color="$ISLAND_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32
+
+sketchybar --add item right_gap1b right \
+    --set right_gap1b drawing=off width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
+
+# =============================================================================
+# 8. RIGHT ISLAND 2 — Network Island (Wi-Fi/LAN + Perfectly Stacked ▲/▼ Speed)
+#    Fixed order: net_up (width=0, right-aligned) BEFORE net_down (width=58)
+# =============================================================================
+sketchybar --add item net_up right \
+    --set net_up \
+        width=0 \
+        y_offset=6 \
+        icon.drawing=off \
+        label="▲ 0B" \
+        label.font="$FONT_NUM:Bold:9.5" \
+        label.color="$ICE_BLUE" \
+        label.align=right \
+        label.padding_left=0 \
+        label.padding_right=10 \
+        padding_left=0 \
+        padding_right=0 \
+        click_script="SENDER=mouse.clicked $PLUGIN_DIR/net_speed.sh"
+
+sketchybar --add item net_down right \
+    --set net_down \
+        width=58 \
+        y_offset=-6 \
+        icon.drawing=off \
+        label="▼ 0B" \
+        label.font="$FONT_NUM:Bold:9.5" \
+        label.color="$MINT_GREEN" \
+        label.align=right \
+        label.padding_left=0 \
+        label.padding_right=10 \
+        padding_left=0 \
+        padding_right=0 \
+        click_script="SENDER=mouse.clicked $PLUGIN_DIR/net_speed.sh"
+
+sketchybar --add item wifi right \
+    --set wifi \
+        update_freq=2 \
+        icon="󰖩" \
+        icon.font="$FONT_ICON:Bold:16.5" \
+        icon.color="$STAR_CYAN" \
+        icon.padding_left=11 \
+        icon.padding_right=4 \
+        label.drawing=off \
+        padding_left=0 \
+        padding_right=0 \
+        popup.align=right \
+        script="$PLUGIN_DIR/net_speed.sh" \
+    --subscribe wifi wifi_change system_woke mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item wifi.pop.net popup.wifi \
+    --set wifi.pop.net icon="󰖩" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="网络状态" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item wifi.pop.ip popup.wifi \
+    --set wifi.pop.ip icon="󰩟" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="本机 IP" label.padding_right=14 background.height=28 \
+    --add item wifi.pop.gw popup.wifi \
+    --set wifi.pop.gw icon="󰑩" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="网关路由" label.padding_right=14 background.height=28 \
+    --add item wifi.pop.proxy popup.wifi \
+    --set wifi.pop.proxy icon="󰒍" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="代理状态" label.padding_right=14 background.height=28
+
+sketchybar --add bracket net_island wifi net_up net_down \
+    --set net_island \
+        background.drawing=on \
+        background.color="$ISLAND_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32
+
+sketchybar --add item right_gap2 right \
+    --set right_gap2 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
+
+# =============================================================================
+# 9. RIGHT ISLAND 1 — Performance Island (Live CPU Waveform Graph + CPU% + RAM%)
+# =============================================================================
+sketchybar --add item memory right \
+    --set memory \
+        icon="󰘚" \
+        icon.font="$FONT_ICON:Bold:15.5" \
+        icon.color="$PERIWINKLE" \
+        icon.padding_left=4 \
+        icon.padding_right=3 \
+        label="--%" \
+        label.font="$FONT_NUM:SemiBold:13.0" \
+        label.color="$SOFT_WHITE" \
+        label.padding_right=11 \
+        padding_left=0 \
+        padding_right=0 \
+        click_script="SENDER=mouse.clicked $PLUGIN_DIR/cpu_mem.sh" \
+        script="$PLUGIN_DIR/cpu_mem.sh" \
+    --subscribe memory mouse.entered mouse.exited
+
+sketchybar --add item cpu_pct right \
+    --set cpu_pct \
+        update_freq=2 \
+        icon="󰍛" \
+        icon.font="$FONT_ICON:Bold:15.5" \
+        icon.color="$STAR_CYAN" \
+        icon.padding_left=4 \
+        icon.padding_right=3 \
+        label="--%" \
+        label.font="$FONT_NUM:SemiBold:13.0" \
+        label.color="$SOFT_WHITE" \
+        label.padding_right=4 \
+        padding_left=0 \
+        padding_right=0 \
+        popup.align=right \
+        script="$PLUGIN_DIR/cpu_mem.sh" \
+    --subscribe cpu_pct mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+# Live GPU-rendered CPU Sparkline Waveform Graph (centered cleanly inside perf_island!)
+sketchybar --add graph cpu.graph right 54 \
+    --set cpu.graph \
+        display=1 \
+        graph.color="$GRAPH_LINE" \
+        graph.fill_color="$GRAPH_FILL" \
+        graph.line_width=1.8 \
+        y_offset=4 \
+        icon.drawing=off \
+        label.drawing=off \
+        background.height=22 \
+        background.drawing=off \
+        padding_left=10 \
+        padding_right=4 \
+        click_script="SENDER=mouse.clicked $PLUGIN_DIR/cpu_mem.sh" \
+        script="$PLUGIN_DIR/cpu_mem.sh" \
+    --subscribe cpu.graph mouse.entered mouse.exited
+
+# Native Live Performance Monitor Popup (Top 5 Processes + Memory)
+sketchybar \
+    --add item cpu.pop.header popup.cpu_pct \
+    --set cpu.pop.header icon="󰍛" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="性能监控 · 实时 Top 5" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item cpu.pop.mem popup.cpu_pct \
+    --set cpu.pop.mem icon="󰘚" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="内存占用" label.color="$SOFT_WHITE" label.padding_right=14 background.height=28 \
+    --add item cpu.pop.p1 popup.cpu_pct --set cpu.pop.p1 icon="1." icon.color="$CORAL_ROSE" icon.font="$FONT_NUM:Bold:12.0" icon.padding_left=12 icon.padding_right=6 label.font="$FONT_NUM:Medium:12.0" label.padding_right=14 background.height=24 \
+    --add item cpu.pop.p2 popup.cpu_pct --set cpu.pop.p2 icon="2." icon.color="$WARM_PEARL" icon.font="$FONT_NUM:Bold:12.0" icon.padding_left=12 icon.padding_right=6 label.font="$FONT_NUM:Medium:12.0" label.padding_right=14 background.height=24 \
+    --add item cpu.pop.p3 popup.cpu_pct --set cpu.pop.p3 icon="3." icon.color="$ICE_BLUE" icon.font="$FONT_NUM:Bold:12.0" icon.padding_left=12 icon.padding_right=6 label.font="$FONT_NUM:Medium:12.0" label.padding_right=14 background.height=24 \
+    --add item cpu.pop.p4 popup.cpu_pct --set cpu.pop.p4 icon="4." icon.color="$MUTED_SLATE" icon.font="$FONT_NUM:Bold:12.0" icon.padding_left=12 icon.padding_right=6 label.font="$FONT_NUM:Medium:12.0" label.padding_right=14 background.height=24 \
+    --add item cpu.pop.p5 popup.cpu_pct --set cpu.pop.p5 icon="5." icon.color="$MUTED_SLATE" icon.font="$FONT_NUM:Bold:12.0" icon.padding_left=12 icon.padding_right=6 label.font="$FONT_NUM:Medium:12.0" label.padding_right=14 background.height=24
+
+sketchybar --add bracket perf_island cpu.graph cpu_pct memory \
+    --set perf_island \
+        background.drawing=on \
+        background.color="$ISLAND_BG" \
+        background.border_color="$ISLAND_BORDER" \
+        background.border_width=1 \
+        background.corner_radius=12 \
+        background.height=32
+
+# =============================================================================
+# 10. Start Native Menu Bar Hover Guard & Initial Sync
+# =============================================================================
+pkill -f "/.config/sketchybar/menubar-guard" 2>/dev/null || true
+nohup "$CONFIG_DIR/menubar-guard" </dev/null >/dev/null 2>&1 &
+
+sketchybar --update
+sketchybar --trigger aerospace_workspace_change
+"$PLUGIN_DIR/tray_apps.sh" >/dev/null 2>&1 &
+"$PLUGIN_DIR/dynamic_island.sh" >/dev/null 2>&1 &

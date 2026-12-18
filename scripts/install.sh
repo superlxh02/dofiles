@@ -28,19 +28,6 @@ backup_file() {
     BACKUP_CREATED=true
 }
 
-deploy_file() {
-    local source="$1"
-    local target="$2"
-
-    [[ -f "${source}" ]] || return 0
-    if [[ -f "${target}" ]] && cmp -s "${source}" "${target}"; then
-        return 0
-    fi
-    backup_file "${target}"
-    mkdir -p "$(dirname "${target}")"
-    install -m 0644 "${source}" "${target}"
-}
-
 echo "[1/9] 检查 Xcode Command Line Tools"
 if ! xcode-select -p &>/dev/null; then
     echo "未检测到 Command Line Tools，将打开系统安装器；安装完成后请重新运行本脚本。"
@@ -84,6 +71,7 @@ BREW_FORMULAE=(
     autoconf
     automake
     bat
+    btop
     ccache
     cmake
     coreutils
@@ -94,9 +82,11 @@ BREW_FORMULAE=(
     fzf
     gcc
     git
+    gitui
     go
     htop
     jq
+    lazydocker
     lazygit
     libtool
     llvm
@@ -118,6 +108,7 @@ BREW_FORMULAE=(
     uv
     wget
     xz
+    yazi
     yq
 )
 brew install "${BREW_FORMULAE[@]}"
@@ -132,12 +123,15 @@ echo "[5/9] 安装桌面程序、字体和容器运行时"
 brew tap FelixKratz/formulae
 brew tap nikitabobko/tap
 
-# AeroSpace 的 after-startup-command 会调用 borders。
-brew install borders
+# AeroSpace 的 after-startup-command 会调用 borders，顶栏由 sketchybar 提供。
+brew install borders sketchybar
 
 BREW_CASKS=(
     aerospace
+    font-fira-code-nerd-font
+    font-jetbrains-mono-nerd-font
     font-mononoki-nerd-font
+    font-sketchybar-app-font
     kitty
     miniconda
 )
@@ -183,21 +177,17 @@ if [[ ! -d "${ZSH_CUSTOM}/plugins/zsh-syntax-highlighting/.git" ]]; then
     git clone --depth 1 https://github.com/zsh-users/zsh-syntax-highlighting.git "${ZSH_CUSTOM}/plugins/zsh-syntax-highlighting"
 fi
 
-echo "[8/9] 部署配置并安装 Fish/Tmux 插件"
-deploy_file "${DOFILES_ROOT}/zsh/.zshrc" "${HOME}/.zshrc"
-deploy_file "${DOFILES_ROOT}/fish/config.fish" "${HOME}/.config/fish/config.fish"
-deploy_file "${DOFILES_ROOT}/fish/fish_plugins" "${HOME}/.config/fish/fish_plugins"
-# fish_variables 保存机器专属 universal variables，不跨机器覆盖。
+echo "[8/9] 初始化 AstroNvim 模板并部署全部配置"
+NVIM_ROOT="${HOME}/.config/nvim"
+if [[ ! -e "${NVIM_ROOT}" ]]; then
+    git clone --depth 1 https://github.com/AstroNvim/template "${NVIM_ROOT}"
+    rm -rf "${NVIM_ROOT}/.git"
+fi
 
-deploy_file "${DOFILES_ROOT}/kitty/kitty.conf" "${HOME}/.config/kitty/kitty.conf"
-deploy_file "${DOFILES_ROOT}/kitty/current-theme.conf" "${HOME}/.config/kitty/current-theme.conf"
-deploy_file "${DOFILES_ROOT}/tmux/.tmux.conf" "${HOME}/.tmux.conf"
-deploy_file "${DOFILES_ROOT}/aerospace/.aerospace.toml" "${HOME}/.aerospace.toml"
-for source_file in "${DOFILES_ROOT}/fastfetch/"*.jsonc; do
-    [[ -f "${source_file}" ]] || continue
-    deploy_file "${source_file}" "${HOME}/.config/fastfetch/$(basename "${source_file}")"
-done
+# 统一通过 scripts/sync.sh push 部署全部配置（自动备份旧文件并编译 Swift 辅助工具）
+bash "${DOFILES_ROOT}/scripts/sync.sh" push
 
+echo "[9/9] 安装 Fish / Tmux 插件并注册 Fish Shell"
 FISH_BIN="$(brew --prefix)/bin/fish"
 if ! "${FISH_BIN}" -c 'type -q fisher'; then
     "${FISH_BIN}" -c 'curl -fsSL https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source; fisher install jorgebucaran/fisher'
@@ -218,25 +208,13 @@ if [[ -x "${FISH_BIN}" ]] && ! grep -qxF "${FISH_BIN}" /etc/shells; then
     printf '%s\n' "${FISH_BIN}" | sudo tee -a /etc/shells >/dev/null
 fi
 
-echo "[9/9] 初始化并部署 Neovim 配置"
-NVIM_ROOT="${HOME}/.config/nvim"
-if [[ ! -e "${NVIM_ROOT}" ]]; then
-    git clone --depth 1 https://github.com/AstroNvim/template "${NVIM_ROOT}"
-    rm -rf "${NVIM_ROOT}/.git"
-fi
-
-# 只覆盖本仓库明确管理的 Lua 文件，不删除模板或用户的其他文件。
-while IFS= read -r -d '' source_file; do
-    relative_file="${source_file#"${DOFILES_ROOT}/nvim/lua/"}"
-    [[ "${relative_file}" == "readme.md" ]] && continue
-    deploy_file "${source_file}" "${NVIM_ROOT}/lua/${relative_file}"
-done < <(find "${DOFILES_ROOT}/nvim/lua" -type f -print0)
-
 echo
 echo "安装与配置部署完成。"
 if [[ "${BACKUP_CREATED}" == true ]]; then
     echo "被覆盖的旧配置已备份到：${BACKUP_ROOT}"
 fi
 echo "如需把 Fish 设为默认 Shell：chsh -s ${FISH_BIN}"
+echo "启动顶栏服务：brew services start sketchybar"
+echo "Vicinae 启动器请从 https://vicinae.com 下载安装（配置与 DeepSeek 主题已自动部署）。"
 echo "请手动打开 OrbStack/Docker Desktop 完成首次初始化；脚本没有构建任何 Docker 镜像。"
 echo "首次启动 Neovim 时会自动下载插件；本脚本没有启动 Neovim。"

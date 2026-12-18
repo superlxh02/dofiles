@@ -27,3 +27,7 @@ Temporary Items
 
 # Local editor history
 .history/
+
+# Compiled macOS Swift helper binaries (rebuilt from .swift sources on deploy)
+aerospace/center-window
+sketchybar/menubar-guard

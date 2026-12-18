@@ -1,0 +1,19 @@
+# Yazi custom keybindings
+
+[mgr]
+prepend_keymap = [
+  # Quick jump to common directories
+  { on = ["g", "w"], run = "cd ~/workspace", desc = "Go to ~/workspace" },
+  { on = ["g", "o"], run = "cd /opt", desc = "Go to /opt" },
+  { on = ["g", "l"], run = "cd /usr/local", desc = "Go to /usr/local" },
+  { on = ["g", "d"], run = "cd ~/Desktop", desc = "Go to Desktop" },
+  { on = ["g", "D"], run = "cd ~/Downloads", desc = "Go to Downloads" },
+  { on = ["g", "c"], run = "cd ~/.config", desc = "Go to ~/.config" },
+
+  # Toggle hidden files quickly with "."
+  { on = ["."], run = "hidden toggle", desc = "Toggle hidden files" },
+
+  # Copy file path / name easily
+  { on = ["y", "p"], run = "copy path", desc = "Copy file path" },
+  { on = ["y", "n"], run = "copy filename", desc = "Copy filename" },
+]

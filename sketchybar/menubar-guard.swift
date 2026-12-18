@@ -3,17 +3,40 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-// menubar-guard:
-// 1. Suppresses accidental macOS native menu bar hover-reveal WITHOUT calling
-//    CGWarpMouseCursorPosition (eliminating the 250ms cursor freeze bug!).
-//    Hold Option (⌥) while pushing to top edge to intentionally summon macOS bar.
-// 2. Enforces a solid top ceiling right below SketchyBar (y = barHeight + 2)
-//    so no floating app window can cover SketchyBar or get trapped behind it!
+// menubar-guard (Main-Display HID Guard):
+// 1. Intercepts mouse events at the HID layer (cghidEventTap) BEFORE WindowServer's
+//    menu bar hot-edge detector sees y <= 2 on the primary (main) display.
+//    - SketchyBar sits at y = 4..48 (y_offset=4, height=44), so clamping y >= 4.0
+//      keeps 100% of SketchyBar clickable while completely blocking native menu bar reveal!
+//    - Hold Option (⌥) while pushing to the top edge of the main screen to intentionally
+//      reveal the native macOS menu bar.
+//    - Secondary displays are completely untouched (their native menu bar works normally).
+// 2. Keeps floating windows below SketchyBar on the primary display only.
 
-let mouseClampMargin: CGFloat = 2.0
+let mouseClampMargin: CGFloat = 4.0
 let externalBarCeiling: CGFloat = 50.0 // 44px bar + 4px y_offset + 2px breathing room
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
+
+// Eliminate macOS's default 250ms input suppression after CGWarpMouseCursorPosition
+if let src = CGEventSource(stateID: .combinedSessionState) {
+    src.localEventsSuppressionInterval = 0.0
+}
+
+func logMsg(_ msg: String) {
+    let line = "\(Date()): \(msg)\n"
+    if let data = line.data(using: .utf8) {
+        let url = URL(fileURLWithPath: "/tmp/menubar-guard.log")
+        if FileManager.default.fileExists(atPath: url.path),
+           let fh = try? FileHandle(forWritingTo: url) {
+            fh.seekToEndOfFile()
+            fh.write(data)
+            try? fh.close()
+        } else {
+            try? data.write(to: url)
+        }
+    }
+}
 
 func isSketchyBarRunning() -> Bool {
     let task = Process()
@@ -30,30 +53,11 @@ func isSketchyBarRunning() -> Bool {
     }
 }
 
-func screenMetricsCG() -> [(screen: NSScreen, frame: CGRect, visible: CGRect, hasNotch: Bool)] {
-    guard let primary = NSScreen.screens.first else { return [] }
-    let primaryH = primary.frame.height
-    return NSScreen.screens.map { s in
-        let f = s.frame
-        let vf = s.visibleFrame
-        let fCG = CGRect(x: f.minX, y: primaryH - f.maxY, width: f.width, height: f.height)
-        let vCG = CGRect(x: vf.minX, y: primaryH - vf.maxY, width: vf.width, height: vf.height)
-        var notch = false
-        if #available(macOS 12.0, *) {
-            notch = s.safeAreaInsets.top > 0
-        }
-        return (s, fCG, vCG, notch)
-    }
-}
-
-func screenTopInCG(for pt: CGPoint) -> CGFloat? {
-    // SketchyBar only lives on the primary (main) display now
-    guard let m = screenMetricsCG().first else { return nil }
-    let f = m.frame
-    if pt.x >= f.minX && pt.x <= f.maxX && pt.y >= f.minY - 25 && pt.y <= f.minY + 30 {
-        return f.minY
-    }
-    return nil
+func mainDisplayInfoCG() -> (frame: CGRect, isBuiltin: Bool) {
+    let mainID = CGMainDisplayID()
+    let bounds = CGDisplayBounds(mainID)
+    let isBuiltin = CGDisplayIsBuiltin(mainID) != 0
+    return (bounds, isBuiltin)
 }
 
 func getAXPoint(_ elem: AXUIElement, _ attr: String) -> CGPoint? {
@@ -81,7 +85,6 @@ func isWindowFullscreen(_ elem: AXUIElement) -> Bool {
     return false
 }
 
-// Keep the focused window's top edge safely below SketchyBar so it never covers or gets trapped
 func clampFocusedWindowBelowBar() {
     guard let frontApp = NSWorkspace.shared.frontmostApplication else { return }
     if let bid = frontApp.bundleIdentifier,
@@ -98,20 +101,19 @@ func clampFocusedWindowBelowBar() {
     guard let pos = getAXPoint(win, kAXPositionAttribute),
           let sz = getAXSize(win, kAXSizeAttribute) else { return }
 
-    // Ignore tiny utility popovers/menus
     if sz.height < 80 || sz.width < 120 { return }
 
+    let main = mainDisplayInfoCG()
+    let f = main.frame
     let centerX = pos.x + sz.width / 2.0
-    // Only enforce SketchyBar top ceiling on the primary (main) display
-    guard let m = screenMetricsCG().first,
-          centerX >= m.frame.minX && centerX <= m.frame.maxX && pos.y >= m.frame.minY - 80 && pos.y <= m.frame.maxY else {
+
+    guard centerX >= f.minX && centerX <= f.maxX && pos.y >= f.minY - 80 && pos.y <= f.maxY else {
         return
     }
 
-    // Ignore borderless fullscreen windows covering the entire monitor
-    if sz.height >= m.frame.height - 6 && sz.width >= m.frame.width - 6 { return }
+    if sz.height >= f.height - 6 && sz.width >= f.width - 6 { return }
 
-    let ceilingY: CGFloat = m.hasNotch ? m.visible.minY : (m.frame.minY + externalBarCeiling)
+    let ceilingY: CGFloat = main.isBuiltin ? (f.minY + 38.0) : (f.minY + externalBarCeiling)
     if pos.y < ceilingY {
         var newPos = CGPoint(x: pos.x, y: ceilingY)
         if let val = AXValueCreate(.cgPoint, &newPos) {
@@ -122,6 +124,8 @@ func clampFocusedWindowBelowBar() {
 
 let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue)
     | (1 << CGEventType.leftMouseDragged.rawValue)
+    | (1 << CGEventType.rightMouseDragged.rawValue)
+    | (1 << CGEventType.otherMouseDragged.rawValue)
     | (1 << CGEventType.leftMouseUp.rawValue)
 
 let callback: CGEventTapCallBack = { _, type, event, _ in
@@ -132,16 +136,35 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return Unmanaged.passUnretained(event)
     }
 
-    if type == .mouseMoved {
-        // Hold Option (⌥) to intentionally reveal the native macOS menu bar
+    if type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
+        // Hold Option (⌥) to intentionally reveal the native macOS menu bar on the main screen
         if !event.flags.contains(.maskAlternate) {
             let loc = event.location
-            if let topY = screenTopInCG(for: loc), loc.y < topY + mouseClampMargin {
-                // Clamp event location directly (NO CGWarpMouseCursorPosition -> ZERO cursor freeze!)
-                event.location = CGPoint(x: loc.x, y: topY + mouseClampMargin)
+            let main = mainDisplayInfoCG().frame
+            // Clamp ONLY on the primary (main) display; secondary displays are completely untouched
+            if loc.x >= main.minX && loc.x <= main.maxX {
+                let dy = event.getDoubleValueField(.mouseEventDeltaY)
+                let minAllowedY = main.minY + mouseClampMargin
+                if loc.y < minAllowedY || (loc.y <= minAllowedY + 12.0 && loc.y + dy < minAllowedY) {
+                    let clampedX = min(max(loc.x, main.minX), main.maxX - 1.0)
+                    let clamped = CGPoint(x: clampedX, y: minAllowedY)
+                    CGWarpMouseCursorPosition(clamped)
+                    CGAssociateMouseAndMouseCursorPosition(1)
+                    event.location = clamped
+                    if dy < 0 {
+                        event.setDoubleValueField(.mouseEventDeltaY, value: 0.0)
+                    }
+                    // Swallow pure upward push events at the very ceiling so WindowServer never triggers menu bar
+                    let dx = event.getDoubleValueField(.mouseEventDeltaX)
+                    if abs(dx) < 0.5 && dy < 0 {
+                        return nil
+                    }
+                }
             }
         }
-    } else if type == .leftMouseDragged {
+    }
+
+    if type == .leftMouseDragged {
         let now = ProcessInfo.processInfo.systemUptime
         if now - lastDragClampTime > 0.04 {
             lastDragClampTime = now
@@ -161,24 +184,42 @@ if CommandLine.arguments.contains("--prompt") {
     _ = AXIsProcessTrustedWithOptions(opts)
 }
 
-guard let tap = CGEvent.tapCreate(
-    tap: .cgSessionEventTap,
+var tapMode = "hid"
+var createdTap = CGEvent.tapCreate(
+    tap: .cghidEventTap,
     place: .headInsertEventTap,
     options: .defaultTap,
     eventsOfInterest: mask,
     callback: callback,
     userInfo: nil
-) else {
+)
+
+if createdTap == nil {
+    tapMode = "session"
+    createdTap = CGEvent.tapCreate(
+        tap: .cgSessionEventTap,
+        place: .headInsertEventTap,
+        options: .defaultTap,
+        eventsOfInterest: mask,
+        callback: callback,
+        userInfo: nil
+    )
+}
+
+guard let tap = createdTap else {
+    logMsg("FAILED: Accessibility / Input Monitoring permission required.")
     fputs("menubar-guard: Accessibility permission required.\n", stderr)
     exit(2)
 }
 
 globalTap = tap
+let mainInfo = mainDisplayInfoCG()
+logMsg("STARTED tap=\(tapMode) main=\(mainInfo.frame) builtin=\(mainInfo.isBuiltin)")
+
 let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
 
-// Periodic gentle check: rescue any window that spawned/moved above SketchyBar + exit if SketchyBar stops
 let monitorTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { _ in
     clampFocusedWindowBelowBar()
 }
@@ -190,6 +231,5 @@ let watchdog = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
 RunLoop.current.add(monitorTimer, forMode: .common)
 RunLoop.current.add(watchdog, forMode: .common)
 
-// Immediately rescue any currently trapped window on startup
 clampFocusedWindowBelowBar()
 CFRunLoopRun()

@@ -52,6 +52,7 @@ readonly FILE_MAP=(
     "nvim/lua/plugins/development.lua|${HOME}/.config/nvim/lua/plugins/development.lua|0644"
     "nvim/lua/plugins/markdown.lua|${HOME}/.config/nvim/lua/plugins/markdown.lua|0644"
     "nvim/lua/plugins/myplugins.lua|${HOME}/.config/nvim/lua/plugins/myplugins.lua|0644"
+    "nvim/lua/plugins/supernvim.lua|${HOME}/.config/nvim/lua/plugins/supernvim.lua|0644"
     "neovide/config.toml|${HOME}/.config/neovide/config.toml|0644"
 
     # File Manager & TUI Tools

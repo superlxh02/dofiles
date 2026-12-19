@@ -54,6 +54,33 @@ select_group() {
     [ -n "$enc" ] && mihomo_put "/proxies/${enc}" "{\"name\":\"${target}\"}"
 }
 
+has_codex_cli() {
+    ps -axo tty=,comm=,args= 2>/dev/null | awk '
+        $0 ~ /app-server-daemon|app-server|--managed-daemon|pid-update-loop/ { next }
+        {
+            tty = $1; comm = $2;
+            sub(/^[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "", $0);
+            if (tty != "??" && (comm ~ /(^|\/)codex$/ || $0 ~ /node_modules\/@openai\/codex\/bin\/codex\.js/)) {
+                found = 1; exit 0
+            }
+        }
+        END { exit(found ? 0 : 1) }
+    '
+}
+
+has_agy_cli() {
+    ps -axo tty=,comm=,args= 2>/dev/null | awk '
+        $0 ~ /app-server-daemon|--managed-daemon|language_server/ { next }
+        {
+            tty = $1; comm = $2;
+            if (tty != "??" && comm ~ /(^|\/)(agy|antigravity)$/) {
+                found = 1; exit 0
+            }
+        }
+        END { exit(found ? 0 : 1) }
+    '
+}
+
 detect_scene() {
     local hint="${1:-}"
     local has_ag=0 has_gpt=0
@@ -61,21 +88,19 @@ detect_scene() {
     [ "$hint" = "ag" ] && has_ag=1
     [ "$hint" = "gpt" ] && has_gpt=1
 
-    # Antigravity GUI + Antigravity CLI (agy / antigravity)
-    if pgrep -f "/Applications/Antigravity.app/Contents/" >/dev/null 2>&1 \
-        || pgrep -x "Antigravity" >/dev/null 2>&1 \
-        || pgrep -x "agy" >/dev/null 2>&1 \
-        || pgrep -x "antigravity" >/dev/null 2>&1 \
-        || pgrep -f "/\.local/bin/agy" >/dev/null 2>&1; then
+    # Antigravity GUI + interactive Antigravity CLI (agy / antigravity)
+    if pgrep -x "Antigravity" >/dev/null 2>&1 \
+        || pgrep -f "/Applications/Antigravity.app/Contents/MacOS/Antigravity" >/dev/null 2>&1 \
+        || has_agy_cli; then
         has_ag=1
     fi
 
-    # ChatGPT / Codex GUI + Codex CLI (codex / @openai/codex)
+    # ChatGPT / Codex GUI + interactive Codex CLI (excludes permanent background app-server-daemon!)
     if pgrep -x "ChatGPT" >/dev/null 2>&1 \
         || pgrep -x "Codex" >/dev/null 2>&1 \
-        || pgrep -x "codex" >/dev/null 2>&1 \
-        || pgrep -f "/Applications/ChatGPT.app/Contents/" >/dev/null 2>&1 \
-        || pgrep -f "node_modules/@openai/codex" >/dev/null 2>&1; then
+        || pgrep -f "/Applications/ChatGPT.app/Contents/MacOS/" >/dev/null 2>&1 \
+        || pgrep -f "/Applications/Codex.app/Contents/MacOS/" >/dev/null 2>&1 \
+        || has_codex_cli; then
         has_gpt=1
     fi
 

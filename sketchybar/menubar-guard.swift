@@ -3,73 +3,64 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 
-// menubar-guard (Main-Display HID Guard):
-// 1. Intercepts mouse events at the HID layer (cghidEventTap) BEFORE WindowServer's
-//    menu bar hot-edge detector sees y <= 2 on the primary (main) display.
-//    - SketchyBar sits at y = 4..48 (y_offset=4, height=44), so clamping y >= 4.0
-//      keeps 100% of SketchyBar clickable while completely blocking native menu bar reveal!
-//    - Hold Option (⌥) while pushing to the top edge of the main screen to intentionally
-//      reveal the native macOS menu bar.
-//    - Secondary displays are completely untouched (their native menu bar works normally).
-// 2. Keeps floating windows below SketchyBar on the primary display only.
+// =============================================================================
+// menubar-guard — Main-Display HID Guard + Instant Popup Dismiss + Dynamic Island
+//                 Native Notification Interceptor (macOS Sequoia)
+//
+// 1. HID-level top-edge clamp on primary display only (blocks native menu bar reveal;
+//    hold Option ⌥ to reveal intentionally; secondary displays remain untouched).
+// 2. Native macOS-style click-outside-to-dismiss for all SketchyBar popups.
+// 3. Window ceiling clamp below SketchyBar on primary display only.
+// 4. Native NotificationCenter AX observer: captures incoming system banners,
+//    stores 30-minute notification history in /tmp/sketchybar_notifications.json,
+//    triggers 5-second Dynamic Island toast, and cleanly dismisses native banners.
+// =============================================================================
 
 let mouseClampMargin: CGFloat = 4.0
-let externalBarCeiling: CGFloat = 48.0 // Matches AeroSpace main-display outer.top=48 (crisp 6px below 32px islands)
+let externalBarCeiling: CGFloat = 48.0
 let popupStatePath = "/tmp/sketchybar_open_popup"
+let notifStorePath = "/tmp/sketchybar_notifications.json"
+let notifBannerPath = "/tmp/sketchybar_notif_banner.json"
 let sketchybarBin = "/opt/homebrew/bin/sketchybar"
+let dynamicIslandScript = "\(NSHomeDirectory())/.config/sketchybar/plugins/dynamic_island.sh"
+
 let allPopups = [
     "deepseek_logo", "front_app", "weather", "dynamic_island",
     "cpu_pct", "wifi", "tray.clash", "tray.wechat",
     "tray.aerospace", "tray.orbstack", "bluetooth", "volume",
     "battery", "clock"
 ]
+
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
 
-func isPointInsideSketchyBar(_ pt: CGPoint) -> Bool {
-    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
-        return false
-    }
-    for win in list {
-        guard let owner = win[kCGWindowOwnerName as String] as? String,
-              owner.caseInsensitiveCompare("sketchybar") == .orderedSame,
-              let boundsDict = win[kCGWindowBounds as String] as? [String: Any],
-              let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
-            continue
-        }
-        // Ignore tiny 1x1 hidden helper windows
-        if rect.width <= 2 || rect.height <= 2 { continue }
-        if rect.insetBy(dx: -4, dy: -4).contains(pt) {
-            return true
-        }
-    }
-    return false
+// Notification tracking state
+struct NotifItem: Codable {
+    var id: String
+    var ts: Double
+    var timeStr: String
+    var app: String
+    var title: String
+    var body: String
 }
 
-func dismissOpenPopupIfOutside(_ clickPt: CGPoint) {
-    guard FileManager.default.fileExists(atPath: popupStatePath) else { return }
-    if isPointInsideSketchyBar(clickPt) { return }
-
-    // Click was outside both the bar and the open popup -> dismiss instantly like native macOS menu bar!
-    let openItem = (try? String(contentsOfFile: popupStatePath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-    try? FileManager.default.removeItem(atPath: popupStatePath)
-
-    var args: [String] = []
-    if !openItem.isEmpty && allPopups.contains(openItem) {
-        args = ["--set", openItem, "popup.drawing=off"]
-    } else {
-        for p in allPopups {
-            args.append(contentsOf: ["--set", p, "popup.drawing=off"])
-        }
-    }
-
-    let task = Process()
-    task.launchPath = sketchybarBin
-    task.arguments = args
-    task.standardOutput = Pipe()
-    task.standardError = Pipe()
-    try? task.run()
+struct BannerState: Codable {
+    var id: String
+    var expiresAt: Double
+    var app: String
+    var title: String
+    var body: String
 }
+
+var ncObserver: AXObserver?
+var ncObservedPid: pid_t = 0
+var recentNotifHashes: [String: Double] = [:]
+
+let ignoredButtonLabels: Set<String> = [
+    "关闭", "清除", "全部清除", "选项", "回复", "打开", "显示", "更多", "忽略", "稍后提醒", "现在",
+    "Close", "Clear", "Clear All", "Options", "Reply", "Open", "Show", "More", "Dismiss", "Snooze", "now",
+    "Notification Center", "通知中心", "通知", "Notifications"
+]
 
 // Eliminate macOS's default 250ms input suppression after CGWarpMouseCursorPosition
 if let src = CGEventSource(stateID: .combinedSessionState) {
@@ -113,7 +104,292 @@ func mainDisplayInfoCG() -> (frame: CGRect, isBuiltin: Bool) {
     return (bounds, isBuiltin)
 }
 
-func getAXPoint(_ elem: AXUIElement, _ attr: String) -> CGPoint? {
+func isPointInsideSketchyBar(_ pt: CGPoint) -> Bool {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        return false
+    }
+    for win in list {
+        guard let owner = win[kCGWindowOwnerName as String] as? String,
+              owner.caseInsensitiveCompare("sketchybar") == .orderedSame,
+              let boundsDict = win[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+            continue
+        }
+        if rect.width <= 2 || rect.height <= 2 { continue }
+        if rect.insetBy(dx: -4, dy: -4).contains(pt) {
+            return true
+        }
+    }
+    return false
+}
+
+func dismissOpenPopupIfOutside(_ clickPt: CGPoint) {
+    guard FileManager.default.fileExists(atPath: popupStatePath) else { return }
+    if isPointInsideSketchyBar(clickPt) { return }
+
+    let openItem = (try? String(contentsOfFile: popupStatePath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    try? FileManager.default.removeItem(atPath: popupStatePath)
+
+    var args: [String] = []
+    if !openItem.isEmpty && allPopups.contains(openItem) {
+        args = ["--set", openItem, "popup.drawing=off"]
+    } else {
+        for p in allPopups {
+            args.append(contentsOf: ["--set", p, "popup.drawing=off"])
+        }
+    }
+
+    let task = Process()
+    task.launchPath = sketchybarBin
+    task.arguments = args
+    task.standardOutput = Pipe()
+    task.standardError = Pipe()
+    try? task.run()
+}
+
+// =============================================================================
+// Native Notification Center AX Capture & Auto-Dismiss
+// =============================================================================
+
+func getAXString(_ elem: AXUIElement, _ attr: String) -> String? {
+    var ref: AnyObject?
+    guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success, let v = ref else { return nil }
+    if let s = v as? String { return s }
+    if let attrStr = v as? NSAttributedString { return attrStr.string }
+    return nil
+}
+
+func collectBannerTexts(_ elem: AXUIElement, depth: Int, out: inout [String]) {
+    if depth > 10 { return }
+    let role = getAXString(elem, kAXRoleAttribute) ?? ""
+
+    // Skip action buttons' own titles (Close/Reply/Options)
+    if role != kAXButtonRole {
+        for attr in [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute, "AXAttributedString"] {
+            if let raw = getAXString(elem, attr) {
+                let clean = raw
+                    .replacingOccurrences(of: "\n", with: " ")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty && !ignoredButtonLabels.contains(clean) && clean.count <= 240 {
+                    if !out.contains(clean) {
+                        out.append(clean)
+                    }
+                }
+            }
+        }
+    }
+
+    var childrenRef: AnyObject?
+    if AXUIElementCopyAttributeValue(elem, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+       let children = childrenRef as? [AXUIElement] {
+        for child in children {
+            collectBannerTexts(child, depth: depth + 1, out: &out)
+        }
+    }
+}
+
+func tryDismissBannerElement(_ elem: AXUIElement, depth: Int = 0) -> Bool {
+    if depth > 8 { return false }
+
+    // 1. Check custom actions on the notification banner (macOS exposes "Name:Close" / "AXCancel")
+    var actsRef: CFArray?
+    if AXUIElementCopyActionNames(elem, &actsRef) == .success, let acts = actsRef as? [String] {
+        for act in acts {
+            let lower = act.lowercased()
+            if lower.contains("close") || lower.contains("关闭") || lower.contains("dismiss") || act == kAXCancelAction {
+                if AXUIElementPerformAction(elem, act as CFString) == .success {
+                    return true
+                }
+            }
+        }
+    }
+
+    // 2. Check explicit Close button
+    let role = getAXString(elem, kAXRoleAttribute) ?? ""
+    if role == kAXButtonRole {
+        let subrole = getAXString(elem, kAXSubroleAttribute) ?? ""
+        let title = (getAXString(elem, kAXTitleAttribute) ?? "").lowercased()
+        let desc = (getAXString(elem, kAXDescriptionAttribute) ?? "").lowercased()
+        if subrole == kAXCloseButtonSubrole || title == "close" || title == "关闭" || desc.contains("close") || desc.contains("关闭") {
+            if AXUIElementPerformAction(elem, kAXPressAction as CFString) == .success {
+                return true
+            }
+        }
+    }
+
+    var childrenRef: AnyObject?
+    if AXUIElementCopyAttributeValue(elem, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+       let children = childrenRef as? [AXUIElement] {
+        for child in children {
+            if tryDismissBannerElement(child, depth: depth + 1) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+func recordNotification(app: String, title: String, body: String) {
+    let now = Date().timeIntervalSince1970
+    let sig = "\(app)|\(title)|\(body)"
+
+    // Prune dedup map
+    recentNotifHashes = recentNotifHashes.filter { now - $0.value < 8.0 }
+    if let lastTs = recentNotifHashes[sig], now - lastTs < 5.0 {
+        return
+    }
+    recentNotifHashes[sig] = now
+
+    let fmt = DateFormatter()
+    fmt.dateFormat = "HH:mm"
+    let timeStr = fmt.string(from: Date())
+    let id = "\(Int(now * 1000))"
+
+    // Load existing 30-min notifications and prune older than 1800s
+    var items: [NotifItem] = []
+    if let data = try? Data(contentsOf: URL(fileURLWithPath: notifStorePath)),
+       let decoded = try? JSONDecoder().decode([NotifItem].self, from: data) {
+        items = decoded.filter { now - $0.ts <= 1800.0 }
+    }
+
+    let entry = NotifItem(id: id, ts: now, timeStr: timeStr, app: app, title: title, body: body)
+    items.insert(entry, at: 0)
+    if items.count > 20 { items = Array(items.prefix(20)) }
+
+    if let encoded = try? JSONEncoder().encode(items) {
+        try? encoded.write(to: URL(fileURLWithPath: notifStorePath), options: .atomic)
+    }
+
+    let banner = BannerState(id: id, expiresAt: now + 5.0, app: app, title: title, body: body)
+    if let bData = try? JSONEncoder().encode(banner) {
+        try? bData.write(to: URL(fileURLWithPath: notifBannerPath), options: .atomic)
+    }
+
+    // Trigger Dynamic Island immediately
+    let task = Process()
+    task.launchPath = "/usr/bin/env"
+    task.arguments = ["bash", dynamicIslandScript, "notify"]
+    task.standardOutput = Pipe()
+    task.standardError = Pipe()
+    try? task.run()
+}
+
+func findBannerElements(_ elem: AXUIElement, depth: Int, out: inout [AXUIElement]) {
+    if depth > 8 { return }
+    let subrole = getAXString(elem, kAXSubroleAttribute) ?? ""
+    if subrole == "AXNotificationCenterBanner" || subrole == "AXNotificationCenterAlert" {
+        out.append(elem)
+        return
+    }
+    var childrenRef: AnyObject?
+    if AXUIElementCopyAttributeValue(elem, kAXChildrenAttribute as CFString, &childrenRef) == .success,
+       let children = childrenRef as? [AXUIElement] {
+        for child in children {
+            findBannerElements(child, depth: depth + 1, out: &out)
+        }
+    }
+}
+
+func processBannerElement(_ bannerElem: AXUIElement) {
+    var texts: [String] = []
+    collectBannerTexts(bannerElem, depth: 0, out: &texts)
+    if texts.isEmpty { return }
+
+    // Parse texts cleanly: usually [App/Title, Subtitle/Body, ...]
+    let app: String
+    let title: String
+    let body: String
+    if texts.count == 1 {
+        app = "通知"
+        title = texts[0]
+        body = ""
+    } else if texts.count == 2 {
+        app = texts[0]
+        title = texts[1]
+        body = ""
+    } else {
+        app = texts[0]
+        title = texts[1]
+        body = texts[2...].joined(separator: " · ")
+    }
+
+    logMsg("CAPTURED NOTIF app=\(app) title=\(title)")
+    recordNotification(app: app, title: title, body: body)
+
+    // Dismiss the native top-right banner cleanly after capturing so it doesn't sit under SketchyBar
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+        _ = tryDismissBannerElement(bannerElem)
+    }
+}
+
+func inspectNotificationWindow(_ win: AXUIElement) {
+    // 1. macOS Sequoia often wraps banners inside a tall transparent overlay window with
+    //    AXSubrole == "AXNotificationCenterBanner" / "AXNotificationCenterAlert" children.
+    var banners: [AXUIElement] = []
+    findBannerElements(win, depth: 0, out: &banners)
+    if !banners.isEmpty {
+        for b in banners {
+            processBannerElement(b)
+        }
+        return
+    }
+
+    // 2. Fallback: direct small floating banner window (ignore tall Notification Center sidebar)
+    guard let sz = getSize(win, kAXSizeAttribute) else { return }
+    if sz.height > 360 || sz.width > 560 || sz.width < 80 || sz.height < 30 {
+        return
+    }
+    processBannerElement(win)
+}
+
+func scanNotificationCenterBanners() {
+    guard let ncApp = NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.notificationcenterui" }) else {
+        return
+    }
+    let pid = ncApp.processIdentifier
+    if pid != ncObservedPid {
+        attachNotificationObserver(pid: pid)
+    }
+    let axApp = AXUIElementCreateApplication(pid)
+    var winsRef: AnyObject?
+    guard AXUIElementCopyAttributeValue(axApp, kAXWindowsAttribute as CFString, &winsRef) == .success,
+          let wins = winsRef as? [AXUIElement] else {
+        return
+    }
+    for w in wins {
+        inspectNotificationWindow(w)
+    }
+}
+
+func attachNotificationObserver(pid: pid_t) {
+    if let old = ncObserver {
+        CFRunLoopRemoveSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(old), .commonModes)
+        ncObserver = nil
+    }
+    var obs: AXObserver?
+    let cb: AXObserverCallback = { _, elem, _, _ in
+        DispatchQueue.main.async {
+            // Check both the newly created element and all current NC windows
+            inspectNotificationWindow(elem)
+            scanNotificationCenterBanners()
+        }
+    }
+    guard AXObserverCreate(pid, cb, &obs) == .success, let created = obs else { return }
+    let axApp = AXUIElementCreateApplication(pid)
+    AXObserverAddNotification(created, axApp, kAXWindowCreatedNotification as CFString, nil)
+    AXObserverAddNotification(created, axApp, kAXCreatedNotification as CFString, nil)
+    AXObserverAddNotification(created, axApp, kAXLayoutChangedNotification as CFString, nil)
+    CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(created), .commonModes)
+    ncObserver = created
+    ncObservedPid = pid
+    logMsg("ATTACHED NotificationCenter AXObserver pid=\(pid)")
+}
+
+// =============================================================================
+// Focused Window Ceiling Helpers
+// =============================================================================
+
+func getPoint(_ elem: AXUIElement, _ attr: String) -> CGPoint? {
     var ref: AnyObject?
     guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success,
           let val = ref else { return nil }
@@ -121,7 +397,7 @@ func getAXPoint(_ elem: AXUIElement, _ attr: String) -> CGPoint? {
     return AXValueGetValue(val as! AXValue, .cgPoint, &pt) ? pt : nil
 }
 
-func getAXSize(_ elem: AXUIElement, _ attr: String) -> CGSize? {
+func getSize(_ elem: AXUIElement, _ attr: String) -> CGSize? {
     var ref: AnyObject?
     guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success,
           let val = ref else { return nil }
@@ -151,8 +427,8 @@ func clampFocusedWindowBelowBar() {
     let win = rawWin as! AXUIElement
 
     if isWindowFullscreen(win) { return }
-    guard let pos = getAXPoint(win, kAXPositionAttribute),
-          let sz = getAXSize(win, kAXSizeAttribute) else { return }
+    guard let pos = getPoint(win, kAXPositionAttribute),
+          let sz = getSize(win, kAXSizeAttribute) else { return }
 
     if sz.height < 80 || sz.width < 120 { return }
 
@@ -175,6 +451,10 @@ func clampFocusedWindowBelowBar() {
     }
 }
 
+// =============================================================================
+// Main HID Event Tap
+// =============================================================================
+
 let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue)
     | (1 << CGEventType.leftMouseDown.rawValue)
     | (1 << CGEventType.rightMouseDown.rawValue)
@@ -191,7 +471,6 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return Unmanaged.passUnretained(event)
     }
 
-    // Native macOS menu-bar UX: clicking anywhere outside SketchyBar instantly dismisses any open popup
     if type == .leftMouseDown || type == .rightMouseDown {
         if FileManager.default.fileExists(atPath: popupStatePath) {
             let pt = event.location
@@ -203,11 +482,9 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
     }
 
     if type == .mouseMoved || type == .leftMouseDragged || type == .rightMouseDragged || type == .otherMouseDragged {
-        // Hold Option (⌥) to intentionally reveal the native macOS menu bar on the main screen
         if !event.flags.contains(.maskAlternate) {
             let loc = event.location
             let main = mainDisplayInfoCG().frame
-            // Clamp ONLY on the primary (main) display; secondary displays are completely untouched
             if loc.x >= main.minX && loc.x <= main.maxX {
                 let dy = event.getDoubleValueField(.mouseEventDeltaY)
                 let minAllowedY = main.minY + mouseClampMargin
@@ -220,7 +497,6 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
                     if dy < 0 {
                         event.setDoubleValueField(.mouseEventDeltaY, value: 0.0)
                     }
-                    // Swallow pure upward push events at the very ceiling so WindowServer never triggers menu bar
                     let dx = event.getDoubleValueField(.mouseEventDeltaX)
                     if abs(dx) < 0.5 && dy < 0 {
                         return nil
@@ -286,6 +562,11 @@ let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
 
+// Attach NotificationCenter AX observer + periodic lightweight scan (0.35s)
+scanNotificationCenterBanners()
+let notifTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { _ in
+    scanNotificationCenterBanners()
+}
 let monitorTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { _ in
     clampFocusedWindowBelowBar()
 }
@@ -294,6 +575,7 @@ let watchdog = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
         exit(0)
     }
 }
+RunLoop.current.add(notifTimer, forMode: .common)
 RunLoop.current.add(monitorTimer, forMode: .common)
 RunLoop.current.add(watchdog, forMode: .common)
 

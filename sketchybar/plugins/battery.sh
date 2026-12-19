@@ -81,6 +81,11 @@ update_popup() {
         --set batt.pop.health label="${PWR_LINE}"
 }
 
+if [ "$1" = "prewarm" ]; then
+    update_popup
+    exit 0
+fi
+
 case "$SENDER" in
     "mouse.clicked")
         if toggle_popup_fast "battery"; then

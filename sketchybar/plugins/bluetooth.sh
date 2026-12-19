@@ -39,15 +39,21 @@ update_bar() {
     fi
 }
 
-clear_dynamic_items() {
-    sketchybar --remove '/bt\.dev\..*/' 2>/dev/null || true
-    sketchybar --remove '/bt\.scan\..*/' 2>/dev/null || true
+hide_all_slots() {
+    local args=(--set bt.scan.hdr drawing=off)
+    local i
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        args+=(--set "bt.dev.${i}" drawing=off)
+    done
+    for i in 1 2 3 4 5 6; do
+        args+=(--set "bt.scan.${i}" drawing=off)
+    done
+    sketchybar "${args[@]}"
 }
 
 populate_popup() {
-    clear_dynamic_items
-
     if ! has_blueutil; then
+        hide_all_slots
         sketchybar \
             --set bt.pop.power icon="󰂲" icon.color="$CORAL_ROSE" label="未安装 blueutil（brew install blueutil）" \
             --set bt.pop.paired_hdr drawing=off \
@@ -59,6 +65,7 @@ populate_popup() {
     pwr=$(blueutil -p 2>/dev/null || echo "0")
 
     if [ "$pwr" != "1" ]; then
+        hide_all_slots
         sketchybar \
             --set bt.pop.power icon="󰂲" icon.color="$CORAL_ROSE" label="蓝牙：已关闭（点击开启）" \
             --set bt.pop.paired_hdr drawing=off \
@@ -85,7 +92,7 @@ populate_popup() {
         args+=(--set bt.pop.scan icon="󰐕" icon.color="$STAR_CYAN" label="扫描并添加附近蓝牙设备")
     fi
 
-    # List paired devices sorted by connected desc, then name
+    # Update reusable paired slots in ONE single atomic batch (ZERO layout flash!)
     local idx=0
     while IFS=$'\t' read -r addr connected name; do
         [ -z "$addr" ] && continue
@@ -96,53 +103,47 @@ populate_popup() {
         local item="bt.dev.${idx}"
         if [ "$connected" = "true" ]; then
             args+=(
-                --add item "$item" popup.bluetooth
                 --set "$item"
+                    drawing=on
                     icon="●"
                     icon.color="$MINT_GREEN"
-                    icon.font="$FONT_ICON:Bold:12.5"
-                    icon.padding_left=14
-                    icon.padding_right=8
                     label="${display_name}  · 已连接"
                     label.font="$FONT_LABEL:Semibold:13.0"
                     label.color="$PEARL_WHITE"
-                    label.padding_right=14
-                    background.height=28
                     click_script="$CONFIG_DIR/plugins/bluetooth.sh disconnect '$addr' '$item'"
             )
         else
             args+=(
-                --add item "$item" popup.bluetooth
                 --set "$item"
+                    drawing=on
                     icon="○"
                     icon.color="$MUTED_SLATE"
-                    icon.font="$FONT_ICON:Bold:12.5"
-                    icon.padding_left=14
-                    icon.padding_right=8
                     label="${display_name}"
                     label.font="$FONT_LABEL:Regular:13.0"
                     label.color="$SOFT_WHITE"
-                    label.padding_right=14
-                    background.height=28
                     click_script="$CONFIG_DIR/plugins/bluetooth.sh connect '$addr' '$item'"
             )
         fi
     done < <(printf '%s' "$paired_json" | jq -r 'unique_by(.address) | sort_by((if .connected then 0 else 1 end), (.name // .address))[] | [.address, (.connected|tostring), (.name // .address)] | @tsv' 2>/dev/null)
 
     if [ "$idx" -eq 0 ]; then
+        idx=1
         args+=(
-            --add item bt.dev.empty popup.bluetooth
-            --set bt.dev.empty
-                icon="󰂲" icon.color="$MUTED_SLATE" icon.padding_left=14 icon.padding_right=8
-                label="暂无已配对设备" label.color="$MUTED_SLATE" label.padding_right=14 background.height=26
+            --set bt.dev.1
+                drawing=on icon="󰂲" icon.color="$MUTED_SLATE"
+                label="暂无已配对设备" label.color="$MUTED_SLATE" click_script=""
         )
     fi
+    while [ "$idx" -lt 10 ]; do
+        idx=$((idx + 1))
+        args+=(--set "bt.dev.${idx}" drawing=off)
+    done
 
-    # Append recently discovered nearby unpaired devices if available
+    # Update reusable scan result slots in the SAME atomic batch
+    local sidx=0
     if [ -s "$SCAN_CACHE" ] && [ ! -f "$SCAN_LOCK" ]; then
         local paired_addrs
         paired_addrs=$(printf '%s' "$paired_json" | jq -r '.[].address' 2>/dev/null || true)
-        local sidx=0
         while IFS=$'\t' read -r addr name; do
             [ -z "$addr" ] && continue
             if printf '%s\n' "$paired_addrs" | grep -qxF "$addr"; then
@@ -150,41 +151,41 @@ populate_popup() {
             fi
             sidx=$((sidx + 1))
             [ "$sidx" -gt 6 ] && break
-            if [ "$sidx" -eq 1 ]; then
-                args+=(
-                    --add item bt.scan.hdr popup.bluetooth
-                    --set bt.scan.hdr
-                        icon="󰂳" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8
-                        label="附近可添加设备（点击配对连接）" label.font="$FONT_LABEL:Medium:12.0" label.color="$MUTED_SLATE"
-                        label.padding_right=14 background.height=24
-                )
-            fi
             local dname="${name:-$addr}"
             [ "$dname" = "null" ] && dname="$addr"
             [ "${#dname}" -gt 24 ] && dname="${dname:0:23}…"
             local sitem="bt.scan.${sidx}"
             args+=(
-                --add item "$sitem" popup.bluetooth
                 --set "$sitem"
+                    drawing=on
                     icon="＋"
                     icon.color="$STAR_CYAN"
-                    icon.font="$FONT_ICON:Bold:13.0"
-                    icon.padding_left=14
-                    icon.padding_right=8
                     label="${dname}"
-                    label.font="$FONT_LABEL:Medium:13.0"
                     label.color="$ICE_BLUE"
-                    label.padding_right=14
-                    background.height=28
                     click_script="$CONFIG_DIR/plugins/bluetooth.sh pair_connect '$addr' '$sitem'"
             )
         done < <(jq -r 'unique_by(.address)[] | select((.name // "") != "") | [.address, .name] | @tsv' "$SCAN_CACHE" 2>/dev/null)
     fi
 
+    if [ "$sidx" -gt 0 ]; then
+        args+=(--set bt.scan.hdr drawing=on)
+    else
+        args+=(--set bt.scan.hdr drawing=off)
+    fi
+    while [ "$sidx" -lt 6 ]; do
+        sidx=$((sidx + 1))
+        args+=(--set "bt.scan.${sidx}" drawing=off)
+    done
+
     sketchybar "${args[@]}"
 }
 
 case "$1" in
+    "prewarm")
+        update_bar
+        populate_popup
+        exit 0
+        ;;
     "toggle_power")
         if has_blueutil; then
             cur=$(blueutil -p 2>/dev/null || echo "0")
@@ -230,9 +231,8 @@ case "$1" in
             rm -f "$SCAN_LOCK"
             populate_popup
             # Notify if nothing new was found
-            local found_cnt
-            found_cnt=$(sketchybar --query bluetooth | jq '[.popup.items[] | select(startswith("bt.scan."))] | length' 2>/dev/null || echo 0)
-            if [ "${found_cnt:-0}" -eq 0 ] 2>/dev/null; then
+            found_hdr=$(sketchybar --query bt.scan.hdr | jq -r '.geometry.drawing // "off"' 2>/dev/null || echo "off")
+            if [ "$found_hdr" != "on" ]; then
                 sketchybar --set bt.pop.scan icon="󰐕" icon.color="$STAR_CYAN" label="未发现新设备（点击重新扫描）"
             fi
         ) >/dev/null 2>&1 &

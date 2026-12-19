@@ -57,6 +57,11 @@ if [ "$1" = "toggle_caff" ]; then
     exit 0
 fi
 
+if [ "$1" = "prewarm" ]; then
+    refresh_menu
+    exit 0
+fi
+
 case "$SENDER" in
     "mouse.clicked")
         if toggle_popup_fast "deepseek_logo"; then

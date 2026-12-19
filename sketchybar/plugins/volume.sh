@@ -41,9 +41,6 @@ render_volume() {
 }
 
 populate_devices() {
-    # Remove previously generated dynamic audio device items
-    sketchybar --remove '/volume\.dev\..*/' 2>/dev/null || true
-
     if ! command -v SwitchAudioSource >/dev/null 2>&1; then
         return
     fi
@@ -54,6 +51,7 @@ populate_devices() {
     while IFS= read -r dev; do
         [ -z "$dev" ] && continue
         IDX=$((IDX + 1))
+        [ "$IDX" -gt 6 ] && break
         ITEM="volume.dev.${IDX}"
         if [ "$dev" = "$CURRENT" ]; then
             ICON="●"
@@ -66,29 +64,25 @@ populate_devices() {
         fi
         ESCAPED_DEV=$(printf '%s' "$dev" | sed "s/'/'\\\\''/g")
         ARGS+=(
-            --add item "$ITEM" popup.volume
             --set "$ITEM"
+                drawing=on
                 icon="$ICON"
                 icon.color="$ICOL"
-                icon.font="$FONT_ICON:Bold:13.0"
-                icon.padding_left=12
-                icon.padding_right=8
                 label="$dev"
-                label.font="$FONT_LABEL:Medium:13.0"
                 label.color="$LCOL"
-                label.padding_right=12
-                background.height=28
-                background.corner_radius=8
                 click_script="SwitchAudioSource -t output -s '${ESCAPED_DEV}' >/dev/null 2>&1; sketchybar --trigger volume_change; $CONFIG_DIR/plugins/volume.sh refresh_devices"
         )
     done < <(SwitchAudioSource -a -t output 2>/dev/null)
 
-    if [ ${#ARGS[@]} -gt 0 ]; then
-        sketchybar "${ARGS[@]}"
-    fi
+    while [ "$IDX" -lt 6 ]; do
+        IDX=$((IDX + 1))
+        ARGS+=(--set "volume.dev.${IDX}" drawing=off)
+    done
+
+    sketchybar "${ARGS[@]}"
 }
 
-if [ "$1" = "refresh_devices" ]; then
+if [ "$1" = "refresh_devices" ] || [ "$1" = "prewarm" ]; then
     populate_devices
     exit 0
 fi

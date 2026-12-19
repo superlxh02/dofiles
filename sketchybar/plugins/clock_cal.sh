@@ -68,6 +68,11 @@ for w in weeks:
     sketchybar "${ARGS[@]}"
 }
 
+if [ "$1" = "prewarm" ]; then
+    update_calendar_popup
+    exit 0
+fi
+
 case "$SENDER" in
     "mouse.clicked")
         if toggle_popup_fast "clock"; then

@@ -109,6 +109,11 @@ update_popup() {
         --set wifi.pop.proxy label="代理通道：${PROXY_STR}" icon.color="$PROXY_COL"
 }
 
+if [ "$1" = "prewarm" ]; then
+    update_popup
+    exit 0
+fi
+
 case "$SENDER" in
     "mouse.clicked")
         if toggle_popup_fast "wifi"; then

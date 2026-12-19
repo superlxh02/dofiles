@@ -241,6 +241,12 @@ toggle_popup() {
 }
 
 case "$1" in
+    "prewarm")
+        refresh_clash_popup
+        refresh_aerospace_popup
+        refresh_orb_popup
+        exit 0
+        ;;
     "clash_mode")
         set_clash_mode "$2"
         exit 0

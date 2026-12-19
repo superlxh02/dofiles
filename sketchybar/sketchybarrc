@@ -276,8 +276,10 @@ sketchybar \
         click_script="$PLUGIN_DIR/weather.sh force_refresh"
 
 # =============================================================================
-# 5B. CENTER DYNAMIC ISLAND (灵动岛) — Non-Notch Main Monitor (display=1) ONLY!
-#     Bouncy "duang-duang" spring animation for music & video playback
+# 5B. CENTER DYNAMIC ISLAND (综合灵动岛) — External Main Monitor (display=1) ONLY!
+#     - Top priority: Music / Media playback with Duang-Duang bounce + dancing EQ
+#     - Native Notification Center capture: 5s toast banner (beside music if playing,
+#       or on main island when idle), 30-minute notification history drawer + clear!
 # =============================================================================
 sketchybar --add item dynamic_island center \
     --set dynamic_island \
@@ -306,30 +308,78 @@ sketchybar --add item dynamic_island center \
         script="$PLUGIN_DIR/dynamic_island.sh" \
     --subscribe dynamic_island media_change display_change system_woke mouse.clicked mouse.entered mouse.exited mouse.exited.global
 
-# Dynamic Island Expanded Media Card Popup
-sketchybar \
-    --add item island.pop.art popup.dynamic_island \
-    --set island.pop.art drawing=off icon.drawing=off label.drawing=off \
-        background.drawing=on background.height=104 background.corner_radius=10 \
-        padding_left=14 padding_right=14 \
-    --add item island.pop.title popup.dynamic_island \
-    --set island.pop.title icon="󰎈" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8 \
-        label="正在播放" label.font="$FONT_LABEL:Semibold:13.5" label.color="$PEARL_WHITE" label.padding_right=14 background.height=30 \
-    --add item island.pop.artist popup.dynamic_island \
-    --set island.pop.artist icon="󰠃" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8 \
-        label="媒体来源" label.font="$FONT_LABEL:Regular:12.5" label.color="$MUTED_SLATE" label.padding_right=14 background.height=26 \
-    --add item island.pop.prev popup.dynamic_island \
-    --set island.pop.prev icon="󰒮" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8 \
-        label="上一曲 / 后退" label.padding_right=14 background.height=28 \
-        click_script="$PLUGIN_DIR/dynamic_island.sh prev" \
-    --add item island.pop.play popup.dynamic_island \
-    --set island.pop.play icon="󰏤" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8 \
-        label="暂停 / 播放" label.padding_right=14 background.height=28 \
-        click_script="$PLUGIN_DIR/dynamic_island.sh toggle" \
-    --add item island.pop.next popup.dynamic_island \
-    --set island.pop.next icon="󰒭" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8 \
-        label="下一曲 / 前进" label.padding_right=14 background.height=28 \
+# Split-Pill 5s Notification Toast (only shown beside music when media holds top priority)
+sketchybar --add item dynamic_island_toast center \
+    --set dynamic_island_toast \
+        display=1 \
+        drawing=off \
+        icon="󰂚" \
+        icon.font="$FONT_ICON:Bold:14.5" \
+        icon.color="$WARM_PEARL" \
+        icon.padding_left=12 \
+        icon.padding_right=6 \
+        label="" \
+        label.font="$FONT_LABEL:Semibold:13.0" \
+        label.color="$PEARL_WHITE" \
+        label.padding_right=12 \
+        label.max_chars=26 \
+        padding_left=6 \
+        padding_right=2 \
+        background.drawing=on \
+        background.color=0xf0112446 \
+        background.border_color=0xddffd699 \
+        background.border_width=1 \
+        background.corner_radius=16 \
+        background.height=32 \
+        click_script="$PLUGIN_DIR/dynamic_island.sh open_popup"
+
+# Dynamic Island Unified Popup (Music Controls Top Layer + 30-Min Notification Center)
+ISLAND_POP_ARGS=(
+    --add item island.pop.art popup.dynamic_island
+    --set island.pop.art drawing=off icon.drawing=off label.drawing=off
+        background.drawing=on background.height=104 background.corner_radius=10
+        padding_left=14 padding_right=14
+    --add item island.pop.title popup.dynamic_island
+    --set island.pop.title drawing=off icon="󰎈" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8
+        label="正在播放" label.font="$FONT_LABEL:Semibold:13.5" label.color="$PEARL_WHITE" label.padding_right=14 background.height=30
+    --add item island.pop.artist popup.dynamic_island
+    --set island.pop.artist drawing=off icon="󰠃" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8
+        label="媒体来源" label.font="$FONT_LABEL:Regular:12.5" label.color="$MUTED_SLATE" label.padding_right=14 background.height=26
+    --add item island.pop.prev popup.dynamic_island
+    --set island.pop.prev drawing=off icon="󰒮" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8
+        label="上一曲 / 后退" label.padding_right=14 background.height=28
+        click_script="$PLUGIN_DIR/dynamic_island.sh prev"
+    --add item island.pop.play popup.dynamic_island
+    --set island.pop.play drawing=off icon="󰏤" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8
+        label="暂停 / 播放" label.padding_right=14 background.height=28
+        click_script="$PLUGIN_DIR/dynamic_island.sh toggle"
+    --add item island.pop.next popup.dynamic_island
+    --set island.pop.next drawing=off icon="󰒭" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8
+        label="下一曲 / 前进" label.padding_right=14 background.height=28
         click_script="$PLUGIN_DIR/dynamic_island.sh next"
+    --add item island.pop.nhdr popup.dynamic_island
+    --set island.pop.nhdr icon="󰂚" icon.color="$WARM_PEARL" icon.padding_left=14 icon.padding_right=8
+        label="最近 30 分钟通知 (0)" label.font="$FONT_LABEL:Semibold:12.5" label.color="$ICE_BLUE" label.padding_right=14 background.height=28
+    --add item island.pop.nempty popup.dynamic_island
+    --set island.pop.nempty drawing=on icon="󰂛" icon.color="$MUTED_SLATE" icon.padding_left=14 icon.padding_right=8
+        label="暂无通知 · 新通知将自动聚合到灵动岛" label.font="$FONT_LABEL:Regular:12.5" label.color="$MUTED_SLATE" label.padding_right=14 background.height=28
+)
+for i in 1 2 3 4 5 6 7 8; do
+    ISLAND_POP_ARGS+=(
+        --add item "island.pop.n${i}" popup.dynamic_island
+        --set "island.pop.n${i}" drawing=off icon="•" icon.font="$FONT_ICON:Bold:13.0" icon.color="$STAR_CYAN"
+            icon.padding_left=14 icon.padding_right=8
+            label="" label.font="$FONT_LABEL:Regular:12.5" label.color="$PEARL_WHITE" label.padding_right=14
+            label.max_chars=40 background.height=30
+    )
+done
+ISLAND_POP_ARGS+=(
+    --add item island.pop.nclear popup.dynamic_island
+    --set island.pop.nclear drawing=off icon="󰎟" icon.color="$CORAL_ROSE" icon.padding_left=14 icon.padding_right=8
+        label="清除全部通知" label.font="$FONT_LABEL:Semibold:13.0" label.color="$CORAL_ROSE" label.padding_right=14 background.height=30
+        click_script="$PLUGIN_DIR/dynamic_island.sh clear_all"
+)
+sketchybar "${ISLAND_POP_ARGS[@]}"
 
 # =============================================================================
 # 6. RIGHT ISLAND 4 (Far Right) — DeepSeek Sapphire Clock + Monthly Calendar Popup
@@ -449,6 +499,18 @@ sketchybar \
     --set volume.pop.devheader icon="󰓃" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="输出设备（点击切换）" label.font="$FONT_LABEL:Medium:12.0" label.color="$MUTED_SLATE" label.padding_right=12 background.height=24
 
+VOL_DEV_ARGS=()
+for i in 1 2 3 4 5 6; do
+    VOL_DEV_ARGS+=(
+        --add item "volume.dev.${i}" popup.volume
+        --set "volume.dev.${i}" drawing=off icon="○" icon.font="$FONT_ICON:Bold:13.0" icon.color="$MUTED_SLATE"
+            icon.padding_left=12 icon.padding_right=8
+            label="" label.font="$FONT_LABEL:Medium:13.0" label.color="$SOFT_WHITE" label.padding_right=12
+            background.height=28 background.corner_radius=8
+    )
+done
+sketchybar "${VOL_DEV_ARGS[@]}"
+
 # Native Bluetooth Control Center (Power · Paired Devices · Scan & Pair Nearby)
 sketchybar --add item bluetooth right \
     --set bluetooth \
@@ -477,6 +539,33 @@ sketchybar \
     --add item bt.pop.paired_hdr popup.bluetooth \
     --set bt.pop.paired_hdr icon="󰋋" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="已配对设备（点击连接 / 断开）" label.font="$FONT_LABEL:Medium:12.0" label.color="$MUTED_SLATE" label.padding_right=14 background.height=24
+
+BT_POOL_ARGS=()
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    BT_POOL_ARGS+=(
+        --add item "bt.dev.${i}" popup.bluetooth
+        --set "bt.dev.${i}" drawing=off icon="○" icon.font="$FONT_ICON:Bold:12.5" icon.color="$MUTED_SLATE"
+            icon.padding_left=14 icon.padding_right=8
+            label="" label.font="$FONT_LABEL:Regular:13.0" label.color="$SOFT_WHITE" label.padding_right=14
+            background.height=28
+    )
+done
+BT_POOL_ARGS+=(
+    --add item bt.scan.hdr popup.bluetooth
+    --set bt.scan.hdr drawing=off icon="󰂳" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8
+        label="附近可添加设备（点击配对连接）" label.font="$FONT_LABEL:Medium:12.0" label.color="$MUTED_SLATE"
+        label.padding_right=14 background.height=24
+)
+for i in 1 2 3 4 5 6; do
+    BT_POOL_ARGS+=(
+        --add item "bt.scan.${i}" popup.bluetooth
+        --set "bt.scan.${i}" drawing=off icon="＋" icon.font="$FONT_ICON:Bold:13.0" icon.color="$STAR_CYAN"
+            icon.padding_left=14 icon.padding_right=8
+            label="" label.font="$FONT_LABEL:Medium:13.0" label.color="$ICE_BLUE" label.padding_right=14
+            background.height=28
+    )
+done
+sketchybar "${BT_POOL_ARGS[@]}"
 
 # Inline 1-Click Caffeinate Toggle
 sketchybar --add item caffeinate right \
@@ -870,3 +959,17 @@ sketchybar --update
 sketchybar --trigger aerospace_workspace_change
 "$PLUGIN_DIR/tray_apps.sh" >/dev/null 2>&1 &
 "$PLUGIN_DIR/dynamic_island.sh" >/dev/null 2>&1 &
+
+# Background pre-warm ALL popups so the very first click has ZERO layout flash!
+(
+    sleep 0.3
+    "$PLUGIN_DIR/logo_menu.sh" prewarm
+    "$PLUGIN_DIR/clock_cal.sh" prewarm
+    "$PLUGIN_DIR/battery.sh" prewarm
+    "$PLUGIN_DIR/volume.sh" prewarm
+    "$PLUGIN_DIR/bluetooth.sh" prewarm
+    "$PLUGIN_DIR/net_speed.sh" prewarm
+    "$PLUGIN_DIR/cpu_mem.sh" prewarm
+    "$PLUGIN_DIR/tray_apps.sh" prewarm
+    "$PLUGIN_DIR/dynamic_island.sh" prewarm
+) >/dev/null 2>&1 &

@@ -1,0 +1,27 @@
+--- a/src/bar.c
++++ b/src/bar.c
+@@ -8,0 +9,6 @@
++
++// A main-only bar owns its popups even when another screen has macOS focus.
++bool bar_draws_popups(const struct bar* bar) {
++  return g_bar_manager.displays == DISPLAY_MAIN_PATTERN
++         || bar->adid == g_bar_manager.active_adid;
++}
+@@ -29 +35 @@
+-            || (bar->adid != g_bar_manager.active_adid)))
++            || !bar_draws_popups(bar)))
+@@ -36 +42 @@
+-  if (bar->adid != g_bar_manager.active_adid) return;
++  if (!bar_draws_popups(bar)) return;
+@@ -182 +188 @@
+-    if (bar_item->popup.drawing && bar->adid == g_bar_manager.active_adid)
++    if (bar_item->popup.drawing && bar_draws_popups(bar))
+--- a/src/bar.h
++++ b/src/bar.h
+@@ -27,0 +28 @@
++bool bar_draws_popups(const struct bar* bar);
+--- a/src/popup.c
++++ b/src/popup.c
+@@ -84 +84 @@
+-  if (popup->adid != g_bar_manager.active_adid) return;
++  if (popup->adid != bar->adid || !bar_draws_popups(bar)) return;

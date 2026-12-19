@@ -38,6 +38,8 @@ readonly FILE_MAP=(
     "aerospace/assign-numeric-workspace.sh|${HOME}/.config/aerospace/assign-numeric-workspace.sh|0755"
     "aerospace/center-window.swift|${HOME}/.config/aerospace/center-window.swift|0644"
     "sketchybar/sketchybarrc|${HOME}/.config/sketchybar/sketchybarrc|0755"
+    "sketchybar/install-main-popups.sh|${HOME}/.config/sketchybar/install-main-popups.sh|0755"
+    "sketchybar/main-popups.patch|${HOME}/.config/sketchybar/main-popups.patch|0644"
     "sketchybar/colors.sh|${HOME}/.config/sketchybar/colors.sh|0644"
     "sketchybar/menubar-guard.swift|${HOME}/.config/sketchybar/menubar-guard.swift|0644"
     "sketchybar/app-menu.swift|${HOME}/.config/sketchybar/app-menu.swift|0644"

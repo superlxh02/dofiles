@@ -215,7 +215,7 @@ if [[ "${BACKUP_CREATED}" == true ]]; then
     echo "被覆盖的旧配置已备份到：${BACKUP_ROOT}"
 fi
 echo "如需把 Fish 设为默认 Shell：chsh -s ${FISH_BIN}"
-echo "启动顶栏服务：brew services start sketchybar"
+echo "编译并启动带主屏弹窗修复的顶栏服务：~/.config/sketchybar/install-main-popups.sh"
 echo "Vicinae 启动器请从 https://vicinae.com 下载安装（配置与 DeepSeek 主题已自动部署）。"
 echo "请手动打开 OrbStack/Docker Desktop 完成首次初始化；脚本没有构建任何 Docker 镜像。"
 echo "首次启动 Neovim 时会自动下载插件；本脚本没有启动 Neovim。"

@@ -120,8 +120,8 @@ bash scripts/sync.sh push --reload
 ## 安装后常用收尾命令
 
 ```bash
-# 启动 SketchyBar 顶栏
-brew services start sketchybar
+# 编译并启动带主屏弹窗修复的 SketchyBar
+~/.config/sketchybar/install-main-popups.sh
 
 # 如需将 Fish 设为默认 Shell
 chsh -s "$(brew --prefix)/bin/fish"
@@ -129,5 +129,13 @@ chsh -s "$(brew --prefix)/bin/fish"
 # 首次打开 Neovim 后可按需同步插件与 LSP
 # :Lazy sync / :MasonToolsInstallSync / :checkhealth
 ```
+
+### SketchyBar 多屏弹窗
+
+切换到空工作区时，macOS 可能把活动菜单栏移到副屏。主屏顶栏仍能收到点击，但弹窗可能消失或只剩背景。[补丁](sketchybar/main-popups.patch) 让 `display=main` 模式下的弹窗和菜单项始终跟随主屏顶栏。切换工作区时也不再强制激活访达。
+
+- [安装脚本](sketchybar/install-main-popups.sh) 下载并校验 SketchyBar 2.24.1 源码，将修复版编译到 `~/.local/libexec/sketchybar/sketchybar`，再通过 Homebrew 服务启动并设置登录自启。首次使用若提示辅助功能权限，授权后运行 `sketchybar --reload`。
+- `scripts/sync.sh push` 同步脚本与补丁。新机部署、补丁更新或 Homebrew 升级重置服务后，重新运行安装脚本。日常修改配置只需 `sketchybar --reload`。
+- 运行 `brew services restart sketchybar` 可恢复 Homebrew 原版。
 
 > 如需 SketchyBar 直接镜像原生菜单栏（含未读红点等），可在 macOS「系统设置 → 隐私与安全性 → 录屏与系统录音」中为 `sketchybar` 授权；当前默认使用从 `.app` 提取的原版图标，无需额外权限即可使用。

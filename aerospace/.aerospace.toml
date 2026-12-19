@@ -378,10 +378,22 @@ if.app-id = 'com.todesktop.230313mzl4w4u92'
 run = ['layout tiling', 'move-node-to-workspace 4']
 
 # -----------------------------------------------------------------------------
-# 工作区 5：VS Code（独立工作区）
+# 工作区 5：VS Code · Zed · Winc（轻量代码编辑器工作区）
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.microsoft.VSCode'
+run = ['layout tiling', 'move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'dev.zed.Zed'
+run = ['layout tiling', 'move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-id = 'dev.zed.Zed-Preview'
+run = ['layout tiling', 'move-node-to-workspace 5']
+
+[[on-window-detected]]
+if.app-name-regex-substring = '(?i)^winc$'
 run = ['layout tiling', 'move-node-to-workspace 5']
 
 # -----------------------------------------------------------------------------

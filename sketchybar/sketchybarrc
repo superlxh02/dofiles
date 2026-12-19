@@ -204,27 +204,48 @@ sketchybar --add item front_app left \
         script="$PLUGIN_DIR/front_app.sh" \
     --subscribe front_app front_app_switched mouse.clicked mouse.entered mouse.exited mouse.exited.global
 
-sketchybar \
-    --add item win.center popup.front_app \
-    --set win.center icon="󰘖" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
-        label="居中循环 中/小/大  (Alt+Ctrl+C)" label.padding_right=14 background.height=30 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
-    --add item win.tile popup.front_app \
-    --set win.tile icon="󰕰" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
-        label="恢复平铺布局  (Alt+Shift+C)" label.padding_right=14 background.height=30 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace layout tiling" \
-    --add item win.full popup.front_app \
-    --set win.full icon="󰊓" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
-        label="切换全屏  (Alt+Ctrl+F)" label.padding_right=14 background.height=30 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace fullscreen" \
-    --add item win.nextmon popup.front_app \
-    --set win.nextmon icon="󰹑" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
-        label="移至下一显示器" label.padding_right=14 background.height=30 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace move-node-to-monitor --wrap-around next; aerospace focus-monitor --wrap-around next" \
-    --add item win.balance popup.front_app \
-    --set win.balance icon="󰃚" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
-        label="均衡当前工作区窗口大小" label.padding_right=14 background.height=30 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace balance-sizes"
+# Native App Menu Bar Mapping + Collapsible Workspace Settings (Popup on front_app)
+FRONT_POP_ARGS=(
+    --add item front.menu.hdr popup.front_app
+    --set front.menu.hdr icon="󰍜" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8
+        label="应用菜单" label.font="$FONT_LABEL:Semibold:12.5" label.color="$ICE_BLUE" label.padding_right=14 background.height=28
+)
+for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    FRONT_POP_ARGS+=(
+        --add item "front.menu.${i}" popup.front_app
+        --set "front.menu.${i}" drawing=off icon="󰒍" icon.font="$FONT_ICON:Bold:13.5" icon.color="$ICE_BLUE"
+            icon.padding_left=14 icon.padding_right=8
+            label="" label.font="$FONT_LABEL:Medium:13.0" label.color="$PEARL_WHITE" label.padding_right=14
+            background.height=28
+    )
+done
+FRONT_POP_ARGS+=(
+    --add item front.ws.toggle popup.front_app
+    --set front.ws.toggle icon="󰒓" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8
+        label="工作区设置  ▸" label.font="$FONT_LABEL:Semibold:13.0" label.color="$WARM_PEARL" label.padding_right=14 background.height=30
+        click_script="$PLUGIN_DIR/front_app.sh toggle_ws"
+    --add item win.center popup.front_app
+    --set win.center drawing=off icon="󰘖" icon.color="$STAR_CYAN" icon.padding_left=22 icon.padding_right=8
+        label="居中循环 中/小/大  (Alt+Ctrl+C)" label.padding_right=14 background.height=28
+        click_script="rm -f /tmp/sketchybar_open_popup /tmp/sketchybar_front_ws_open; sketchybar --set front_app popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48"
+    --add item win.tile popup.front_app
+    --set win.tile drawing=off icon="󰕰" icon.color="$ICE_BLUE" icon.padding_left=22 icon.padding_right=8
+        label="恢复平铺布局  (Alt+Shift+C)" label.padding_right=14 background.height=28
+        click_script="rm -f /tmp/sketchybar_open_popup /tmp/sketchybar_front_ws_open; sketchybar --set front_app popup.drawing=off; aerospace layout tiling"
+    --add item win.full popup.front_app
+    --set win.full drawing=off icon="󰊓" icon.color="$PERIWINKLE" icon.padding_left=22 icon.padding_right=8
+        label="切换全屏  (Alt+Ctrl+F)" label.padding_right=14 background.height=28
+        click_script="rm -f /tmp/sketchybar_open_popup /tmp/sketchybar_front_ws_open; sketchybar --set front_app popup.drawing=off; aerospace fullscreen"
+    --add item win.nextmon popup.front_app
+    --set win.nextmon drawing=off icon="󰹑" icon.color="$MINT_GREEN" icon.padding_left=22 icon.padding_right=8
+        label="移至下一显示器" label.padding_right=14 background.height=28
+        click_script="rm -f /tmp/sketchybar_open_popup /tmp/sketchybar_front_ws_open; sketchybar --set front_app popup.drawing=off; aerospace move-node-to-monitor --wrap-around next; aerospace focus-monitor --wrap-around next"
+    --add item win.balance popup.front_app
+    --set win.balance drawing=off icon="󰃚" icon.color="$WARM_PEARL" icon.padding_left=22 icon.padding_right=8
+        label="均衡当前工作区窗口大小" label.padding_right=14 background.height=28
+        click_script="rm -f /tmp/sketchybar_open_popup /tmp/sketchybar_front_ws_open; sketchybar --set front_app popup.drawing=off; aerospace balance-sizes"
+)
+sketchybar "${FRONT_POP_ARGS[@]}"
 
 sketchybar --add item left_gap2 left \
     --set left_gap2 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
@@ -964,6 +985,7 @@ sketchybar --trigger aerospace_workspace_change
 (
     sleep 0.3
     "$PLUGIN_DIR/logo_menu.sh" prewarm
+    "$PLUGIN_DIR/front_app.sh" prewarm
     "$PLUGIN_DIR/clock_cal.sh" prewarm
     "$PLUGIN_DIR/battery.sh" prewarm
     "$PLUGIN_DIR/volume.sh" prewarm

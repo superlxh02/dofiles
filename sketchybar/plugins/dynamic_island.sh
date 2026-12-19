@@ -254,6 +254,7 @@ smooth_island_show() {
 # Exclusive DUANG-DUANG elastic spring animation when CLICKING to OPEN popup!
 duang_click_open() {
     touch "$CLICK_ANIM_FILE"
+    trap 'rm -f "$CLICK_ANIM_FILE"' EXIT
     # Frame 1: Quick elastic overshoot swell (DUANG!)
     sketchybar --animate tanh 7 --set dynamic_island \
         y_offset=3 \
@@ -295,6 +296,7 @@ duang_click_open() {
 # Exclusive DUANG-DUANG elastic spring animation when CLICKING to CLOSE popup!
 duang_click_close() {
     touch "$CLICK_ANIM_FILE"
+    trap 'rm -f "$CLICK_ANIM_FILE"' EXIT
     local rest_h=34 rest_r=17 rest_pad=14 rest_bg="0xec0c1a36" rest_border="0xbb7cc4ff"
     local cur_state=""
     [ -f "$STATE_FILE" ] && cur_state=$(cat "$STATE_FILE" 2>/dev/null || true)

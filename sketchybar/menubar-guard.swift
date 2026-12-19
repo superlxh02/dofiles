@@ -40,6 +40,7 @@ let allPopups = [
 
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
+var lastWorkspaceSyncTime: TimeInterval = 0
 
 // Notification tracking state
 struct NotifItem: Codable {
@@ -245,7 +246,10 @@ func syncActivatedAppWorkspace(targetBundleId: String?, requireFrontmost: Bool =
         }
 
         if let wid = targetWinId {
-            logMsg("SYNC WORKSPACE bundle=\(bid) winId=\(wid) \(focusedWS)->\(targetWS)")
+            let now = ProcessInfo.processInfo.systemUptime
+            if now - lastWorkspaceSyncTime < 0.6 { return }
+            lastWorkspaceSyncTime = now
+            logMsg("DOCK SYNC WORKSPACE bundle=\(bid) winId=\(wid) \(focusedWS)->\(targetWS)")
             _ = runToolCapture(aerospaceBin, ["focus", "--window-id", wid])
         }
     }
@@ -713,25 +717,9 @@ let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
 
-// Observe app activation (Dock click / Cmd+Tab / Spotlight) -> ensure AeroSpace jumps to app's workspace
-// Fixes apps like QQ Music whose custom window doesn't trigger AeroSpace's native AX focus jump
-let appActivateObserver = NSWorkspace.shared.notificationCenter.addObserver(
-    forName: NSWorkspace.didActivateApplicationNotification,
-    object: nil,
-    queue: .main
-) { notif in
-    guard let app = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-          let bid = app.bundleIdentifier,
-          !ignoredActivateBundles.contains(bid) else {
-        return
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-        syncActivatedAppWorkspace(targetBundleId: bid, requireFrontmost: true)
-    }
-}
-_ = appActivateObserver
-
 // Attach NotificationCenter AX observer + periodic lightweight scan (0.35s)
+// NOTE: AeroSpace workspace sync runs ONLY on explicit Dock clicks (leftMouseDown on Dock),
+//       never on didActivateApplicationNotification, to avoid workspace focus ping-pong loops!
 scanNotificationCenterBanners()
 let notifTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { _ in
     scanNotificationCenterBanners()

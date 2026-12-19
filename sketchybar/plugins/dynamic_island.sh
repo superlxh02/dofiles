@@ -29,6 +29,7 @@ COLOR_FILE="/tmp/sketchybar_island_color"
 DISPLAY_CACHE="/tmp/sketchybar_main_display_builtin"
 HOVER_FILE="/tmp/sketchybar_island_hover"
 CLICK_ANIM_FILE="/tmp/sketchybar_island_click_anim"
+LAST_CLICK_FILE="/tmp/sketchybar_island_last_click"
 ANIM_PID_FILE="/tmp/sketchybar_island_anim.pid"
 TOAST_PID_FILE="/tmp/sketchybar_island_toast.pid"
 NOTIF_STORE="/tmp/sketchybar_notifications.json"
@@ -904,6 +905,8 @@ case "$1" in
         exit 0
         ;;
     "click"|"open_popup")
+        # Stamp click immediately so menubar-guard knows SketchyBar handled this click
+        printf '%s-%s' "$(date +%s)" "$$" > "$LAST_CLICK_FILE"
         # Halt any ambient wave frame immediately so click open/close has ZERO IPC contention!
         stop_prev_anim
         touch "$CLICK_ANIM_FILE"

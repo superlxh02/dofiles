@@ -75,3 +75,12 @@ done <<< "$ALL_WORKSPACES"
 if [ ${#ARGS[@]} -gt 0 ]; then
     sketchybar --animate sin 15 "${ARGS[@]}"
 fi
+
+# When switching to an empty workspace, release offscreen app focus (e.g. QQMusic) to Desktop (Finder)
+# without opening any Finder window, preventing macOS WindowServer click/popup glitches on empty spaces.
+if [ "$SENDER" = "aerospace_workspace_change" ] && [ -n "$FOCUSED" ]; then
+    FOCUSED_HAS_WIN=$(printf '%s\n' "$ALL_WINDOWS" | awk -F'|' -v ws="$FOCUSED" '$1 == ws { print 1; exit }')
+    if [ -z "$FOCUSED_HAS_WIN" ]; then
+        osascript -e 'tell application "System Events" to set frontmost of process "Finder" to true' >/dev/null 2>&1 &
+    fi
+fi

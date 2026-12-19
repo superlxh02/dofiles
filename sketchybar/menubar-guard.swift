@@ -19,6 +19,7 @@ import Foundation
 let mouseClampMargin: CGFloat = 4.0
 let externalBarCeiling: CGFloat = 48.0
 let popupStatePath = "/tmp/sketchybar_open_popup"
+let islandLastClickPath = "/tmp/sketchybar_island_last_click"
 let notifStorePath = "/tmp/sketchybar_notifications.json"
 let notifBannerPath = "/tmp/sketchybar_notif_banner.json"
 let sketchybarBin = "/opt/homebrew/bin/sketchybar"
@@ -110,6 +111,36 @@ func mainDisplayInfoCG() -> (frame: CGRect, isBuiltin: Bool) {
     let bounds = CGDisplayBounds(mainID)
     let isBuiltin = CGDisplayIsBuiltin(mainID) != 0
     return (bounds, isBuiltin)
+}
+
+func isPointInsideDynamicIsland(_ pt: CGPoint) -> Bool {
+    let main = mainDisplayInfoCG().frame
+    // Center island lives on the top bar of the main display near horizontal center
+    guard pt.y >= main.minY && pt.y <= main.minY + 52.0 && abs(pt.x - main.midX) <= 420.0 else {
+        return false
+    }
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        return false
+    }
+    for win in list {
+        guard let owner = win[kCGWindowOwnerName as String] as? String,
+              owner.caseInsensitiveCompare("sketchybar") == .orderedSame,
+              let layer = win[kCGWindowLayer as String] as? Int,
+              layer == 25,
+              let boundsDict = win[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+            continue
+        }
+        // Exclude the full-width 2560px bar background window; match only the centered island pill window
+        if rect.width >= 30 && rect.width <= 700 && abs(rect.midX - main.midX) <= 380 && rect.contains(pt) {
+            return true
+        }
+    }
+    return false
+}
+
+func readFileTrimmed(_ path: String) -> String {
+    return (try? String(contentsOfFile: path, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
 }
 
 func isPointInsideSketchyBar(_ pt: CGPoint) -> Bool {
@@ -620,6 +651,22 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         }
         if type == .leftMouseDown {
             DispatchQueue.main.async {
+                if isPointInsideDynamicIsland(pt) {
+                    let beforeStamp = readFileTrimmed(islandLastClickPath)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        let afterStamp = readFileTrimmed(islandLastClickPath)
+                        if afterStamp == beforeStamp {
+                            logMsg("FALLBACK ISLAND CLICK at (\(Int(pt.x)),\(Int(pt.y)))")
+                            let task = Process()
+                            task.launchPath = "/usr/bin/env"
+                            task.arguments = ["bash", dynamicIslandScript, "click"]
+                            task.standardOutput = Pipe()
+                            task.standardError = Pipe()
+                            try? task.run()
+                        }
+                    }
+                    return
+                }
                 if let clickedBid = dockClickedBundleId(at: pt) {
                     if !ignoredActivateBundles.contains(clickedBid) {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {

@@ -3,12 +3,13 @@ import ApplicationServices
 import Foundation
 
 // =============================================================================
-// app-menu — Native macOS Application Menu Bar Bridge for SketchyBar
+// app-menu — Pure Headless macOS Accessibility Menu Bridge for SketchyBar
+// (Zero native NSMenu UI — powers 100% DeepSeek Abyss frosted-glass drill-down)
 //
 // Usage:
-//   app-menu list                  -> Prints frontmost app PID + top-level menus
-//   app-menu popup <pid> <index>   -> Pops up native dark NSMenu for that menu
-//                                     and executes AXPress on the chosen item
+//   app-menu list                      -> Frontmost app PID + top-level menus
+//   app-menu children <pid> <path>     -> Submenu items at dot path (e.g. "2" or "5.7")
+//   app-menu press <pid> <path>        -> Perform AXPress on target menu item
 // =============================================================================
 
 func axAttr(_ elem: AXUIElement, _ attr: String) -> AnyObject? {
@@ -32,6 +33,29 @@ func axInt(_ elem: AXUIElement, _ attr: String) -> Int? {
     return nil
 }
 
+func sanitizeField(_ s: String) -> String {
+    return s
+        .replacingOccurrences(of: "|", with: "｜")
+        .replacingOccurrences(of: "\t", with: " ")
+        .replacingOccurrences(of: "\r", with: " ")
+        .replacingOccurrences(of: "\n", with: " ")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+}
+
+func formatShortcut(cmdChar: String, modOpt: Int?) -> String {
+    let ch = cmdChar.trimmingCharacters(in: .whitespacesAndNewlines)
+    if ch.isEmpty || ch.count > 2 { return "" }
+    let mod = modOpt ?? 0
+    var out = ""
+    if (mod & 16) != 0 { out += "🌐" }
+    if (mod & 4) != 0  { out += "⌃" }
+    if (mod & 2) != 0  { out += "⌥" }
+    if (mod & 1) != 0  { out += "⇧" }
+    if (mod & 8) == 0  { out += "⌘" }
+    out += ch.uppercased()
+    return out
+}
+
 func getMenuBarItems(for pid: pid_t) -> [AXUIElement] {
     let axApp = AXUIElementCreateApplication(pid)
     guard let mbObj = axAttr(axApp, kAXMenuBarAttribute),
@@ -41,185 +65,99 @@ func getMenuBarItems(for pid: pid_t) -> [AXUIElement] {
     return children
 }
 
+// Resolve an AXMenuItem / AXMenuBarItem at dot-separated path (e.g. "5" or "5.7" or "5.7.1")
+func resolveElement(pid: pid_t, path: String) -> AXUIElement? {
+    let parts = path.split(separator: ".").compactMap { Int($0) }
+    guard !parts.isEmpty else { return nil }
+
+    let topItems = getMenuBarItems(for: pid)
+    guard parts[0] >= 0 && parts[0] < topItems.count else { return nil }
+    var current = topItems[parts[0]]
+
+    for idx in parts.dropFirst() {
+        guard let subContainers = axAttr(current, kAXChildrenAttribute) as? [AXUIElement],
+              let axMenu = subContainers.first,
+              let menuItems = axAttr(axMenu, kAXChildrenAttribute) as? [AXUIElement],
+              idx >= 0 && idx < menuItems.count else {
+            return nil
+        }
+        current = menuItems[idx]
+    }
+    return current
+}
+
+func hasNonEmptySubmenu(_ item: AXUIElement) -> Bool {
+    guard let subContainers = axAttr(item, kAXChildrenAttribute) as? [AXUIElement],
+          let axMenu = subContainers.first else {
+        return false
+    }
+    let role = axString(axMenu, kAXRoleAttribute) ?? ""
+    if role != kAXMenuRole { return false }
+    if let children = axAttr(axMenu, kAXChildrenAttribute) as? [AXUIElement] {
+        return !children.isEmpty
+    }
+    return true
+}
+
 func listFrontmostMenus() {
     guard let app = NSWorkspace.shared.frontmostApplication else { return }
     let pid = app.processIdentifier
-    let appName = app.localizedName ?? ""
+    let appName = sanitizeField(app.localizedName ?? "")
     let items = getMenuBarItems(for: pid)
-    print("PID\t\(pid)\t\(appName)")
+    print("PID|\(pid)|\(appName)")
     if items.count <= 1 { return }
     for idx in 1..<items.count {
-        let title = (axString(items[idx], kAXTitleAttribute) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = sanitizeField(axString(items[idx], kAXTitleAttribute) ?? "")
         if title.isEmpty { continue }
-        print("\(idx)\t\(title)")
+        print("\(idx)|\(title)")
     }
 }
 
-final class MenuBridge: NSObject, NSMenuDelegate {
-    let targetPid: pid_t
-    var itemElements: [Int: AXUIElement] = [:]
-    var submenuRoots: [ObjectIdentifier: (elem: AXUIElement, depth: Int)] = [:]
-    var populatedMenus: Set<ObjectIdentifier> = []
-    var nextTag: Int = 1
-
-    init(pid: pid_t) {
-        self.targetPid = pid
-        super.init()
-    }
-
-    func registerElement(_ elem: AXUIElement) -> Int {
-        let tag = nextTag
-        nextTag += 1
-        itemElements[tag] = elem
-        return tag
-    }
-
-    func modifierMask(from axMod: Int?) -> NSEvent.ModifierFlags {
-        let mod = axMod ?? 0
-        var flags: NSEvent.ModifierFlags = []
-        if (mod & 8) == 0 { flags.insert(.command) }
-        if (mod & 1) != 0 { flags.insert(.shift) }
-        if (mod & 2) != 0 { flags.insert(.option) }
-        if (mod & 4) != 0 { flags.insert(.control) }
-        if (mod & 16) != 0 { flags.insert(.function) }
-        return flags
-    }
-
-    func populate(nsMenu: NSMenu, from axMenu: AXUIElement, depth: Int) {
-        let menuId = ObjectIdentifier(nsMenu)
-        if populatedMenus.contains(menuId) { return }
-        populatedMenus.insert(menuId)
-        nsMenu.removeAllItems()
-        nsMenu.autoenablesItems = false
-
-        guard let children = axAttr(axMenu, kAXChildrenAttribute) as? [AXUIElement] else {
-            return
-        }
-
-        var lastWasSeparator = true
-        for child in children {
-            let title = (axString(child, kAXTitleAttribute) ?? "")
-                .trimmingCharacters(in: .newlines)
-
-            // Separator item
-            if title.isEmpty {
-                if !lastWasSeparator {
-                    nsMenu.addItem(NSMenuItem.separator())
-                    lastWasSeparator = true
-                }
-                continue
-            }
-
-            lastWasSeparator = false
-            let enabled = axBool(child, kAXEnabledAttribute, default: true)
-            let cmdChar = axString(child, kAXMenuItemCmdCharAttribute) ?? ""
-            let cmdMod = axInt(child, kAXMenuItemCmdModifiersAttribute)
-            let mark = axString(child, kAXMenuItemMarkCharAttribute) ?? ""
-
-            let mi = NSMenuItem(title: title, action: #selector(handleClick(_:)), keyEquivalent: "")
-            mi.target = self
-            mi.isEnabled = enabled
-            mi.tag = registerElement(child)
-
-            if !cmdChar.isEmpty && cmdChar.count == 1 {
-                mi.keyEquivalent = cmdChar.lowercased()
-                mi.keyEquivalentModifierMask = modifierMask(from: cmdMod)
-            }
-
-            if !mark.isEmpty {
-                mi.state = .on
-            }
-
-            // Check if this menu item owns a nested AXMenu submenu
-            if depth < 4,
-               let subChildren = axAttr(child, kAXChildrenAttribute) as? [AXUIElement],
-               let subAXMenu = subChildren.first {
-                let role = axString(subAXMenu, kAXRoleAttribute) ?? ""
-                if role == kAXMenuRole {
-                    let subMenu = NSMenu(title: title)
-                    subMenu.autoenablesItems = false
-                    subMenu.delegate = self
-                    submenuRoots[ObjectIdentifier(subMenu)] = (subAXMenu, depth + 1)
-                    mi.submenu = subMenu
-                    mi.action = nil
-                }
-            }
-
-            nsMenu.addItem(mi)
-        }
-
-        // Remove trailing separator if any
-        if let last = nsMenu.items.last, last.isSeparatorItem {
-            nsMenu.removeItem(last)
-        }
-
-        if nsMenu.items.isEmpty {
-            let empty = NSMenuItem(title: "（无可用菜单项）", action: nil, keyEquivalent: "")
-            empty.isEnabled = false
-            nsMenu.addItem(empty)
-        }
-    }
-
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        let menuId = ObjectIdentifier(menu)
-        if let info = submenuRoots[menuId] {
-            populate(nsMenu: menu, from: info.elem, depth: info.depth)
-        }
-    }
-
-    @objc func handleClick(_ sender: NSMenuItem) {
-        guard let elem = itemElements[sender.tag] else { return }
-        if let targetApp = NSRunningApplication(processIdentifier: targetPid), !targetApp.isActive {
-            targetApp.activate(options: [])
-            usleep(30_000)
-        }
-        AXUIElementPerformAction(elem, kAXPressAction as CFString)
-    }
-}
-
-func popupMenu(pid: pid_t, index: Int) {
-    let items = getMenuBarItems(for: pid)
-    guard index >= 0 && index < items.count else { return }
-
-    let topItem = items[index]
-    guard let subChildren = axAttr(topItem, kAXChildrenAttribute) as? [AXUIElement],
-          let axMenu = subChildren.first else {
-        // Fallback: direct press if no submenu container
-        AXUIElementPerformAction(topItem, kAXPressAction as CFString)
+func listChildren(pid: pid_t, path: String) {
+    guard let node = resolveElement(pid: pid, path: path),
+          let subContainers = axAttr(node, kAXChildrenAttribute) as? [AXUIElement],
+          let axMenu = subContainers.first,
+          let menuItems = axAttr(axMenu, kAXChildrenAttribute) as? [AXUIElement] else {
         return
     }
 
-    let app = NSApplication.shared
-    app.setActivationPolicy(.accessory)
-    app.appearance = NSAppearance(named: .darkAqua)
+    for (idx, item) in menuItems.enumerated() {
+        let title = sanitizeField(axString(item, kAXTitleAttribute) ?? "")
+        if title.isEmpty { continue } // skip separator lines
 
-    let bridge = MenuBridge(pid: pid)
-    let rootMenu = NSMenu(title: axString(topItem, kAXTitleAttribute) ?? "")
-    rootMenu.delegate = bridge
-    bridge.populate(nsMenu: rootMenu, from: axMenu, depth: 0)
+        let enabled = axBool(item, kAXEnabledAttribute, default: true) ? "1" : "0"
+        let hasSub = hasNonEmptySubmenu(item) ? "1" : "0"
+        let mark = sanitizeField(axString(item, kAXMenuItemMarkCharAttribute) ?? "")
+        let checked = mark.isEmpty ? "0" : "1"
+        let cmdChar = axString(item, kAXMenuItemCmdCharAttribute) ?? ""
+        let cmdMod = axInt(item, kAXMenuItemCmdModifiersAttribute)
+        let shortcut = (hasSub == "1") ? "" : formatShortcut(cmdChar: cmdChar, modOpt: cmdMod)
 
-    // Pop up cleanly at current mouse location (just below SketchyBar if near top edge)
-    var loc = NSEvent.mouseLocation
-    if let screen = NSScreen.screens.first(where: { $0.frame.contains(loc) }) ?? NSScreen.main {
-        let maxY = screen.frame.maxY - 50.0
-        if loc.y > maxY {
-            loc.y = maxY
-        }
+        let childPath = "\(path).\(idx)"
+        print("\(childPath)|\(title)|\(shortcut)|\(enabled)|\(hasSub)|\(checked)")
     }
+}
 
-    rootMenu.popUp(positioning: nil, at: loc, in: nil)
+func pressItem(pid: pid_t, path: String) {
+    guard let elem = resolveElement(pid: pid, path: path) else { return }
+    if let targetApp = NSRunningApplication(processIdentifier: pid), !targetApp.isActive {
+        targetApp.activate(options: [])
+        usleep(30_000)
+    }
+    AXUIElementPerformAction(elem, kAXPressAction as CFString)
 }
 
 // Entrypoint
 let args = CommandLine.arguments
 if args.count >= 2 && args[1] == "list" {
     listFrontmostMenus()
-} else if args.count >= 4 && args[1] == "popup",
-          let pid = pid_t(args[2]),
-          let idx = Int(args[3]) {
-    popupMenu(pid: pid, index: idx)
+} else if args.count >= 4 && args[1] == "children",
+          let pid = pid_t(args[2]) {
+    listChildren(pid: pid, path: args[3])
+} else if args.count >= 4 && args[1] == "press",
+          let pid = pid_t(args[2]) {
+    pressItem(pid: pid, path: args[3])
 } else {
-    fputs("Usage: app-menu list | app-menu popup <pid> <index>\n", stderr)
+    fputs("Usage: app-menu list | children <pid> <path> | press <pid> <path>\n", stderr)
     exit(1)
 }

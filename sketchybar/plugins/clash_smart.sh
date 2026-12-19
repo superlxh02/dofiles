@@ -54,33 +54,6 @@ select_group() {
     [ -n "$enc" ] && mihomo_put "/proxies/${enc}" "{\"name\":\"${target}\"}"
 }
 
-has_codex_cli() {
-    ps -axo tty=,comm=,args= 2>/dev/null | awk '
-        $0 ~ /app-server-daemon|app-server|--managed-daemon|pid-update-loop/ { next }
-        {
-            tty = $1; comm = $2;
-            sub(/^[^[:space:]]+[[:space:]]+[^[:space:]]+[[:space:]]+/, "", $0);
-            if (tty != "??" && (comm ~ /(^|\/)codex$/ || $0 ~ /node_modules\/@openai\/codex\/bin\/codex\.js/)) {
-                found = 1; exit 0
-            }
-        }
-        END { exit(found ? 0 : 1) }
-    '
-}
-
-has_agy_cli() {
-    ps -axo tty=,comm=,args= 2>/dev/null | awk '
-        $0 ~ /app-server-daemon|--managed-daemon|language_server/ { next }
-        {
-            tty = $1; comm = $2;
-            if (tty != "??" && comm ~ /(^|\/)(agy|antigravity)$/) {
-                found = 1; exit 0
-            }
-        }
-        END { exit(found ? 0 : 1) }
-    '
-}
-
 detect_scene() {
     local hint="${1:-}"
     local has_ag=0 has_gpt=0
@@ -88,21 +61,44 @@ detect_scene() {
     [ "$hint" = "ag" ] && has_ag=1
     [ "$hint" = "gpt" ] && has_gpt=1
 
-    # Antigravity GUI + interactive Antigravity CLI (agy / antigravity)
-    if pgrep -x "Antigravity" >/dev/null 2>&1 \
-        || pgrep -f "/Applications/Antigravity.app/Contents/MacOS/Antigravity" >/dev/null 2>&1 \
-        || has_agy_cli; then
-        has_ag=1
-    fi
+    # Single-pass LC_ALL=C process scan:
+    # - Avoids macOS pgrep ancestor-exclusion quirk and ps comm UTF-8 truncation
+    # - Excludes Codex's permanent background launchd daemons (app-server-daemon / --managed-daemon)
+    local flags
+    flags=$(LC_ALL=C ps -axo tty=,args= 2>/dev/null | LC_ALL=C awk '
+        BEGIN { ag = 0; gpt = 0 }
+        {
+            tty = $1
+            line = $0
+            sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "", line)
+            cmd = $2
 
-    # ChatGPT / Codex GUI + interactive Codex CLI (excludes permanent background app-server-daemon!)
-    if pgrep -x "ChatGPT" >/dev/null 2>&1 \
-        || pgrep -x "Codex" >/dev/null 2>&1 \
-        || pgrep -f "/Applications/ChatGPT.app/Contents/MacOS/" >/dev/null 2>&1 \
-        || pgrep -f "/Applications/Codex.app/Contents/MacOS/" >/dev/null 2>&1 \
-        || has_codex_cli; then
-        has_gpt=1
-    fi
+            # Ignore permanent background Codex app-server daemons & language servers
+            if (line ~ /app-server-daemon|--managed-daemon|pid-update-loop|[[:space:]]app-server([[:space:]]|$)/) {
+                next
+            }
+
+            # 1. Antigravity GUI (main app binary) or interactive Antigravity CLI (agy / antigravity)
+            if (line ~ /^\/Applications\/Antigravity\.app\/Contents\/MacOS\/Antigravity([[:space:]]|$)/) {
+                ag = 1
+            } else if (tty != "??" && (cmd ~ /(^|\/)(agy|antigravity)$/ || line ~ /^\/Users\/[^[:space:]]+\/\.local\/bin\/agy([[:space:]]|$)/)) {
+                ag = 1
+            }
+
+            # 2. ChatGPT / Codex GUI (main app binary) or interactive Codex CLI in terminal
+            if (line ~ /^\/Applications\/(ChatGPT|Codex)\.app\/Contents\/MacOS\/(ChatGPT|Codex)([[:space:]]|$)/) {
+                gpt = 1
+            } else if (tty != "??" && (cmd ~ /(^|\/)codex$/ || (cmd ~ /(^|\/)node$/ && line ~ /node_modules\/@openai\/codex\/bin\/codex\.js/))) {
+                gpt = 1
+            }
+        }
+        END { printf "%d %d\n", ag, gpt }
+    ')
+
+    local scan_ag=0 scan_gpt=0
+    read -r scan_ag scan_gpt <<< "$flags"
+    [ "${scan_ag:-0}" -eq 1 ] && has_ag=1
+    [ "${scan_gpt:-0}" -eq 1 ] && has_gpt=1
 
     if [ "$has_ag" -eq 1 ] && [ "$has_gpt" -eq 1 ]; then
         echo "both|true|${GROUP_HONGXING_AI}|双AI(反重力+GPT)"

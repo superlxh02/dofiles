@@ -52,7 +52,7 @@ export FONT_APP="sketchybar-app-font"
 close_other_popups() {
     local keep="$1"
     local args=()
-    for p in deepseek_logo front_app weather dynamic_island cpu_pct wifi tray.clash tray.wechat tray.aerospace tray.orbstack volume battery clock; do
+    for p in deepseek_logo front_app weather dynamic_island cpu_pct wifi tray.clash tray.wechat tray.aerospace tray.orbstack bluetooth volume battery clock; do
         if [ "$p" != "$keep" ]; then
             args+=(--set "$p" popup.drawing=off)
         fi

@@ -6,7 +6,11 @@ source "$CONFIG_DIR/colors.sh"
 get_vol_info() {
     MUTED=$(osascript -e 'output muted of (get volume settings)' 2>/dev/null)
     VOL=$(osascript -e 'output volume of (get volume settings)' 2>/dev/null)
-    VOL="${VOL:-0}"
+    if ! [[ "$VOL" =~ ^[0-9]+$ ]]; then
+        VOL="na"
+        DISPLAY_VOL="na"
+        return
+    fi
     if [ "$MUTED" = "true" ]; then
         DISPLAY_VOL=0
     else
@@ -16,6 +20,12 @@ get_vol_info() {
 
 render_volume() {
     local v="$1"
+    if ! [[ "$v" =~ ^[0-9]+$ ]]; then
+        sketchybar --animate sin 10 \
+            --set volume icon="󰕾" icon.color="$MUTED_SLATE" label="--" \
+            --set volume.slider slider.percentage=0
+        return
+    fi
     local color="$ICE_BLUE"
     local icon="󰕾"
     case "$v" in
@@ -103,6 +113,7 @@ case "$SENDER" in
         ;;
     "mouse.scrolled")
         get_vol_info
+        if ! [[ "$VOL" =~ ^[0-9]+$ ]]; then exit 0; fi
         DELTA=$(( ${SCROLL_DELTA:-0} * 4 ))
         NEW_VOL=$(( VOL + DELTA ))
         [ "$NEW_VOL" -gt 100 ] && NEW_VOL=100

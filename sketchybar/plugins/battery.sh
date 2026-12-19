@@ -61,12 +61,11 @@ update_popup() {
         TIME_STR="正在估算剩余时间…"
     fi
 
-    # Read cycle count, health & wattage from AppleSmartBattery
+    # Read cycle count & health from AppleSmartBattery
     IOREG=$(ioreg -rn AppleSmartBattery 2>/dev/null)
     CYCLES=$(echo "$IOREG" | awk '/"CycleCount" =/ {print $3; exit}')
     MAX_CAP=$(echo "$IOREG" | awk '/"AppleRawMaxCapacity" =/ {print $3; exit}')
     DESIGN_CAP=$(echo "$IOREG" | awk '/"DesignCapacity" =/ {print $3; exit}')
-    WATTS=$(echo "$IOREG" | awk '/"Watts"=/ {gsub(/[^0-9]/, "", $0); print; exit}')
     if [ -n "$MAX_CAP" ] && [ -n "$DESIGN_CAP" ] && [ "$DESIGN_CAP" -gt 0 ]; then
         HEALTH=$(awk -v m="$MAX_CAP" -v d="$DESIGN_CAP" 'BEGIN {printf "%.0f%%", (m/d)*100}')
     else
@@ -74,7 +73,6 @@ update_popup() {
     fi
 
     PWR_LINE="循环 ${CYCLES:-—} 次 · 健康度 ${HEALTH}"
-    [ -n "$WATTS" ] && PWR_LINE="${PWR_LINE} · ${WATTS}W"
 
     sketchybar \
         --set batt.pop.status label="${PERCENTAGE:-—} · ${STATUS_STR}" \

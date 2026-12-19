@@ -71,6 +71,7 @@ BREW_FORMULAE=(
     autoconf
     automake
     bat
+    blueutil
     btop
     ccache
     cmake

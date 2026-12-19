@@ -251,14 +251,26 @@ alt-shift-l = ['join-with right', 'mode main']
 
 # -----------------------------------------------------------------------------
 # 工作区 1（chat）：微信 · QQ · 企业微信
+# 注：微信 / QQ 仅主窗口平铺并归入工作区 1，表情包面板 / 图片预览 / 弹窗等子窗口保持浮动，
+#     防止被 AeroSpace 强行平铺或挪动导致焦点丢失闪退。
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.tencent.xinWeChat'
+if.window-title-regex-substring = '^(微信|WeChat)(\s*\(.*\))?$'
+run = ['layout tiling', 'move-node-to-workspace 1']
+
+[[on-window-detected]]
+if.app-id = 'com.tencent.xinWeChat'
+run = ['layout floating']
+
+[[on-window-detected]]
+if.app-id = 'com.tencent.qq'
+if.window-title-regex-substring = '^QQ$'
 run = ['layout tiling', 'move-node-to-workspace 1']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.qq'
-run = ['layout tiling', 'move-node-to-workspace 1']
+run = ['layout floating']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.WeWorkMac'

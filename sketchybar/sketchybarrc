@@ -631,6 +631,10 @@ sketchybar \
     --add item clash.pop.status popup.tray.clash \
     --set clash.pop.status icon="󰒍" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
         label="Clash Verge" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item clash.pop.smart popup.tray.clash \
+    --set clash.pop.smart icon="󰚩" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="智能分流：检测中…" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh clash_smart_toggle" \
     --add item clash.pop.proxy popup.tray.clash \
     --set clash.pop.proxy icon="󰖩" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="系统代理状态" label.padding_right=14 background.height=28 \

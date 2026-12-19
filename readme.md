@@ -43,6 +43,7 @@ bash scripts/sync.sh push --reload
 | [aerospace/](aerospace/) | **AeroSpace** | 平铺窗口配置 `.aerospace.toml`、数字工作区脚本，以及 `center-window.swift`（`Alt+Ctrl+C` 三档居中循环：中 `74%×84%` → 小 `56%×67%` → 大 `88%×92%`） |
 | [sketchybar/](sketchybar/) | **SketchyBar** | DeepSeek Abyss 悬浮毛玻璃顶栏（仅主屏显示，`sketchybarrc`、`colors.sh`、`menubar-guard.swift`、`icons/` 原版图标及 19 个 `plugins/`）：动态托盘（Clash / 微信 / AeroSpace 工作区角标与下拉切换 / OrbStack，仅运行时显示）、外接主屏居中灵动岛（多帧弹簧动效 + 4.5fps 律动波形）、CPU 波形图、网速、天气、音量滑块、月历 |
 | [vicinae/](vicinae/) | **Vicinae** | 原生启动器配置（纯系统毛玻璃 `material: blur` + `opacity: 0.0`）与定制冰蓝主题 `themes/deepseek-abyss.toml` |
+| [clash/](clash/) | **Clash Verge Rev** | 全局扩展脚本 `Script.js`（聚合魔戒与红杏云双订阅 + 三组自动测速地区组），联动 `sketchybar/plugins/clash_smart.sh` 按 Antigravity / ChatGPT 运行状态自动切节点与 TUN 开关 |
 
 ### 终端、Shell 与复用器
 

@@ -44,6 +44,7 @@ readonly FILE_MAP=(
     "sketchybar/icons/orbstack_menubar.png|${HOME}/.config/sketchybar/icons/orbstack_menubar.png|0644"
     "vicinae/settings.json|${HOME}/.config/vicinae/settings.json|0644"
     "vicinae/themes/deepseek-abyss.toml|${HOME}/.local/share/vicinae/themes/deepseek-abyss.toml|0644"
+    "clash/Script.js|${HOME}/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/profiles/Script.js|0644"
 
     # Editors
     "nvim/lua/community.lua|${HOME}/.config/nvim/lua/community.lua|0644"

@@ -7,23 +7,35 @@
 CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/sketchybar}"
 source "$CONFIG_DIR/colors.sh"
 
-detect_clash_api() {
+CLASH_SOCK="/tmp/verge/verge-mihomo.sock"
+
+mihomo_get() {
+    local ep="$1"
+    if [ -S "$CLASH_SOCK" ]; then
+        curl -fsS --max-time 0.6 --unix-socket "$CLASH_SOCK" "http://localhost${ep}" 2>/dev/null
+        return $?
+    fi
     for port in 9097 9090 19090; do
-        if curl -fsS --max-time 0.4 "http://127.0.0.1:${port}/configs" >/dev/null 2>&1; then
-            echo "http://127.0.0.1:${port}"
-            return
+        if curl -fsS --max-time 0.4 "http://127.0.0.1:${port}${ep}" 2>/dev/null; then
+            return 0
         fi
     done
-    local cfg_dir="$HOME/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev"
-    if [ -f "$cfg_dir/clash-verge.yaml" ]; then
-        local ctrl
-        ctrl=$(awk '/external-controller:/ {print $2; exit}' "$cfg_dir/clash-verge.yaml" | tr -d '"' | tr -d "'")
-        if [ -n "$ctrl" ]; then
-            [[ "$ctrl" != http* ]] && ctrl="http://$ctrl"
-            echo "$ctrl"
-            return
-        fi
+    return 1
+}
+
+mihomo_patch() {
+    local ep="$1"
+    local body="$2"
+    if [ -S "$CLASH_SOCK" ]; then
+        curl -fsS --max-time 0.6 --unix-socket "$CLASH_SOCK" -X PATCH -H "Content-Type: application/json" -d "$body" "http://localhost${ep}" >/dev/null 2>&1
+        return $?
     fi
+    for port in 9097 9090 19090; do
+        if curl -fsS --max-time 0.4 -X PATCH -H "Content-Type: application/json" -d "$body" "http://127.0.0.1:${port}${ep}" >/dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
 }
 
 is_clash_running() {
@@ -36,10 +48,11 @@ update_tray() {
     local any=0
     local args=()
 
-    # 1. Clash (Clash Verge / ClashX) — uses real Clash Verge app icon
+    # 1. Clash (Clash Verge / ClashX) — uses real Clash Verge app icon + smart app-aware switcher
     if is_clash_running; then
         any=1
         args+=(--set tray.clash drawing=on)
+        "$CONFIG_DIR/plugins/clash_smart.sh" apply >/dev/null 2>&1 &
     else
         args+=(--set tray.clash drawing=off popup.drawing=off)
     fi
@@ -100,32 +113,43 @@ refresh_clash_popup() {
         sys_proxy="已开启"
         sys_col="$MINT_GREEN"
     fi
-    local tun_str="未启用"
-    if ifconfig 2>/dev/null | grep -q "198.18.0."; then
-        tun_str="TUN 接管中"
-    fi
 
-    local mode_str="运行中"
-    local api
-    api=$(detect_clash_api)
-    if [ -n "$api" ]; then
-        local m
-        m=$(curl -fsS --max-time 0.5 "${api}/configs" 2>/dev/null | jq -r '.mode // empty')
-        case "$m" in
+    local cfg_json tun_on mode_raw mode_str="运行中" tun_str="未启用"
+    cfg_json=$(mihomo_get "/configs" 2>/dev/null || true)
+    if [ -n "$cfg_json" ]; then
+        tun_on=$(printf '%s' "$cfg_json" | jq -r '.tun.enable // false')
+        [ "$tun_on" = "true" ] && tun_str="TUN 开启"
+        mode_raw=$(printf '%s' "$cfg_json" | jq -r '.mode // empty')
+        case "$mode_raw" in
             rule)   mode_str="规则模式 (Rule)" ;;
             global) mode_str="全局模式 (Global)" ;;
             direct) mode_str="直连模式 (Direct)" ;;
-            *)      [ -n "$m" ] && mode_str="$m" ;;
+            *)      [ -n "$mode_raw" ] && mode_str="$mode_raw" ;;
         esac
+    elif ifconfig 2>/dev/null | grep -q "198.18.0."; then
+        tun_str="TUN 接管中"
     fi
+
+    local smart_raw smart_state smart_label smart_col="$STAR_CYAN"
+    smart_raw=$("$CONFIG_DIR/plugins/clash_smart.sh" status 2>/dev/null || echo "offline|智能分流：未就绪")
+    smart_state="${smart_raw%%|*}"
+    smart_label="${smart_raw#*|}"
+    case "$smart_state" in
+        active)      smart_col="$MINT_GREEN" ;;
+        paused)      smart_col="$MUTED_SLATE" ;;
+        need_reload) smart_col="$WARM_PEARL" ;;
+        *)           smart_col="$MUTED_SLATE" ;;
+    esac
 
     if [ "$clash_running" -eq 1 ]; then
         sketchybar \
             --set clash.pop.status icon.color="$MINT_GREEN" label="Clash Verge · ${mode_str}" \
+            --set clash.pop.smart icon.color="$smart_col" label="$smart_label" \
             --set clash.pop.proxy icon.color="$sys_col" label="系统代理：${sys_proxy} · ${tun_str}"
     else
         sketchybar \
             --set clash.pop.status icon.color="$CORAL_ROSE" label="Clash Verge 未运行" \
+            --set clash.pop.smart icon.color="$MUTED_SLATE" label="智能分流：待启动" \
             --set clash.pop.proxy icon.color="$MUTED_SLATE" label="系统代理：${sys_proxy}"
     fi
 }
@@ -144,11 +168,7 @@ refresh_orb_popup() {
 
 set_clash_mode() {
     local mode="$1"
-    local api
-    api=$(detect_clash_api)
-    if [ -n "$api" ]; then
-        curl -fsS -X PATCH -H "Content-Type: application/json" -d "{\"mode\":\"${mode}\"}" "${api}/configs" >/dev/null 2>&1
-    fi
+    mihomo_patch "/configs" "{\"mode\":\"${mode}\"}"
     refresh_clash_popup
     update_tray
 }
@@ -227,6 +247,11 @@ toggle_popup() {
 case "$1" in
     "clash_mode")
         set_clash_mode "$2"
+        exit 0
+        ;;
+    "clash_smart_toggle")
+        "$CONFIG_DIR/plugins/clash_smart.sh" toggle
+        refresh_clash_popup
         exit 0
         ;;
     "clash_open")

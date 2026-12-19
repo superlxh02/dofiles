@@ -130,25 +130,56 @@ func isPointInsideSketchyBar(_ pt: CGPoint) -> Bool {
     return false
 }
 
-func isPointInsideDock(_ pt: CGPoint) -> Bool {
-    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+func getDockPid() -> pid_t? {
+    return NSWorkspace.shared.runningApplications.first(where: { $0.bundleIdentifier == "com.apple.dock" })?.processIdentifier
+}
+
+func isPointInsideDockBar(_ pt: CGPoint) -> Bool {
+    guard let dockPid = getDockPid(),
+          let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else {
         return false
     }
     for win in list {
-        guard let owner = win[kCGWindowOwnerName as String] as? String,
-              owner == "Dock",
+        guard let pid = win[kCGWindowOwnerPID as String] as? pid_t,
+              pid == dockPid,
+              let layer = win[kCGWindowLayer as String] as? Int,
+              layer >= 0 && layer <= 30,
               let boundsDict = win[kCGWindowBounds as String] as? [String: Any],
               let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
             continue
         }
-        // Real Dock bar is thin along an edge (avoid matching full-screen wallpaper/mission control windows)
-        if (rect.height > 20 && rect.height < 220) || (rect.width > 20 && rect.width < 220) {
-            if rect.insetBy(dx: -4, dy: -4).contains(pt) {
-                return true
-            }
+        if rect.insetBy(dx: -6, dy: -6).contains(pt) {
+            return true
         }
     }
     return false
+}
+
+// Inspect the exact Dock app icon under the click point via Accessibility (works in any macOS language!)
+func dockClickedBundleId(at pt: CGPoint) -> String? {
+    guard let dockPid = getDockPid() else { return nil }
+    let axDock = AXUIElementCreateApplication(dockPid)
+    var hitElem: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(axDock, Float(pt.x), Float(pt.y), &hitElem) == .success,
+          var cur = hitElem else {
+        return nil
+    }
+    for _ in 0..<4 {
+        var urlRef: AnyObject?
+        if AXUIElementCopyAttributeValue(cur, kAXURLAttribute as CFString, &urlRef) == .success,
+           let url = urlRef as? URL,
+           let bid = Bundle(url: url)?.bundleIdentifier {
+            return bid
+        }
+        var parentRef: AnyObject?
+        if AXUIElementCopyAttributeValue(cur, kAXParentAttribute as CFString, &parentRef) == .success,
+           let p = parentRef {
+            cur = (p as! AXUIElement)
+        } else {
+            break
+        }
+    }
+    return nil
 }
 
 func runToolCapture(_ path: String, _ args: [String]) -> String? {
@@ -170,16 +201,20 @@ func runToolCapture(_ path: String, _ args: [String]) -> String? {
     }
 }
 
-func syncActivatedAppWorkspace(expectedBundleId: String?) {
+func syncActivatedAppWorkspace(targetBundleId: String?, requireFrontmost: Bool = true) {
     aeroSyncQueue.async {
-        guard let frontApp = NSWorkspace.shared.frontmostApplication,
-              let bid = frontApp.bundleIdentifier,
-              !ignoredActivateBundles.contains(bid) else {
+        let frontBid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let bid: String
+        if let explicit = targetBundleId, !explicit.isEmpty {
+            if requireFrontmost && frontBid != explicit { return }
+            bid = explicit
+        } else if let fb = frontBid, !fb.isEmpty {
+            bid = fb
+        } else {
             return
         }
-        if let exp = expectedBundleId, exp != bid {
-            return
-        }
+        if ignoredActivateBundles.contains(bid) { return }
+
         guard let focusedOut = runToolCapture(aerospaceBin, ["list-workspaces", "--focused"]),
               let focusedWS = focusedOut.split(separator: "\n").first.map({ String($0).trimmingCharacters(in: .whitespacesAndNewlines) }),
               !focusedWS.isEmpty else {
@@ -581,9 +616,15 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         }
         if type == .leftMouseDown {
             DispatchQueue.main.async {
-                if isPointInsideDock(pt) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-                        syncActivatedAppWorkspace(expectedBundleId: nil)
+                if let clickedBid = dockClickedBundleId(at: pt) {
+                    if !ignoredActivateBundles.contains(clickedBid) {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                            syncActivatedAppWorkspace(targetBundleId: clickedBid, requireFrontmost: false)
+                        }
+                    }
+                } else if isPointInsideDockBar(pt) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                        syncActivatedAppWorkspace(targetBundleId: nil, requireFrontmost: true)
                     }
                 }
             }
@@ -685,7 +726,7 @@ let appActivateObserver = NSWorkspace.shared.notificationCenter.addObserver(
         return
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
-        syncActivatedAppWorkspace(expectedBundleId: bid)
+        syncActivatedAppWorkspace(targetBundleId: bid, requireFrontmost: true)
     }
 }
 _ = appActivateObserver

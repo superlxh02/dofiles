@@ -583,13 +583,16 @@ hide_island() {
     fi
 }
 
-# Smooth ~3.3 FPS marquee scrolling + Aurora color-shifting border + gentle frame wave!
-# NOTE: Never pass `display=1` or `drawing=on` inside `--animate` on every frame (causes click hit-rect glitches!)
+# Smooth ~2.2 FPS marquee scrolling + Aurora color-shifting border + gentle frame wave!
+# Runs 2 frames (~0.45s total) so it ALWAYS finishes cleanly before the next 1s tick (zero Broken pipe / zero IPC lag!)
 animate_playing_ambient() {
     local full_text="$1"
     register_anim_pid
     local step eq_idx col_idx eq_str eq_col b_col bg_col wave_h disp_text
-    for step in 0 1 2; do
+    for step in 0 1; do
+        if [ -f "$CLICK_ANIM_FILE" ]; then
+            break
+        fi
         eq_idx=$(next_eq_index)
         col_idx=$(next_color_index)
         eq_str="${EQ_FRAMES[$eq_idx]}"
@@ -600,9 +603,8 @@ animate_playing_ambient() {
         disp_text=$(next_marquee_frame "$full_text" 0)
 
         if [ -f "$CLICK_ANIM_FILE" ]; then
-            :
+            break
         elif is_popup_open; then
-            # Keep open popup pill size steady while text scrolls and aurora border shifts
             sketchybar --animate sin 6 --set dynamic_island \
                 icon="$eq_str" \
                 icon.font="$FONT_NUM:Bold:14.0" \
@@ -631,8 +633,9 @@ animate_playing_ambient() {
                 background.color="$bg_col" \
                 background.border_color="$b_col"
         fi
-        [ "$step" -lt 2 ] && sleep 0.29
+        [ "$step" -lt 1 ] && sleep 0.42
     done
+    rm -f "$ANIM_PID_FILE"
 }
 
 schedule_toast_expiry() {
@@ -896,16 +899,23 @@ case "$1" in
         exit 0
         ;;
     "click"|"open_popup")
-        # Query actual live popup.drawing state so 1st click ALWAYS opens even after hide/show transitions!
+        # Halt any ambient wave frame immediately so click open/close has ZERO IPC contention!
+        stop_prev_anim
+        touch "$CLICK_ANIM_FILE"
         cur_draw=$(sketchybar --query dynamic_island 2>/dev/null | jq -r '.popup.drawing // "off"' 2>/dev/null || echo "off")
         if [ "$cur_draw" = "on" ]; then
             rm -f "$POPUP_STATE_FILE"
             sketchybar --set dynamic_island popup.drawing=off
             duang_click_close &
         else
-            close_other_popups "dynamic_island"
+            # Close any other popup + open dynamic_island in ONE single atomic IPC call!
+            args=()
+            for p in "${ALL_POPUPS[@]}"; do
+                [ "$p" != "dynamic_island" ] && args+=(--set "$p" popup.drawing=off)
+            done
+            args+=(--set dynamic_island popup.drawing=on)
             printf '%s' "dynamic_island" > "$POPUP_STATE_FILE"
-            sketchybar --set dynamic_island popup.drawing=on
+            sketchybar "${args[@]}"
             duang_click_open &
             refresh_notif_popup &
         fi

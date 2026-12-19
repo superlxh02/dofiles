@@ -55,11 +55,27 @@ select_group() {
 }
 
 detect_scene() {
+    local hint="${1:-}"
     local has_ag=0 has_gpt=0
-    if pgrep -f "/Applications/Antigravity.app/Contents/" >/dev/null 2>&1 || pgrep -x "Antigravity" >/dev/null 2>&1; then
+
+    [ "$hint" = "ag" ] && has_ag=1
+    [ "$hint" = "gpt" ] && has_gpt=1
+
+    # Antigravity GUI + Antigravity CLI (agy / antigravity)
+    if pgrep -f "/Applications/Antigravity.app/Contents/" >/dev/null 2>&1 \
+        || pgrep -x "Antigravity" >/dev/null 2>&1 \
+        || pgrep -x "agy" >/dev/null 2>&1 \
+        || pgrep -x "antigravity" >/dev/null 2>&1 \
+        || pgrep -f "/\.local/bin/agy" >/dev/null 2>&1; then
         has_ag=1
     fi
-    if pgrep -x "ChatGPT" >/dev/null 2>&1 || pgrep -x "Codex" >/dev/null 2>&1 || pgrep -f "/Applications/ChatGPT.app/Contents/" >/dev/null 2>&1; then
+
+    # ChatGPT / Codex GUI + Codex CLI (codex / @openai/codex)
+    if pgrep -x "ChatGPT" >/dev/null 2>&1 \
+        || pgrep -x "Codex" >/dev/null 2>&1 \
+        || pgrep -x "codex" >/dev/null 2>&1 \
+        || pgrep -f "/Applications/ChatGPT.app/Contents/" >/dev/null 2>&1 \
+        || pgrep -f "node_modules/@openai/codex" >/dev/null 2>&1; then
         has_gpt=1
     fi
 
@@ -76,11 +92,12 @@ detect_scene() {
 
 apply_smart() {
     local force="${1:-0}"
+    local hint="${2:-}"
     [ -S "$SOCK" ] || return 0
     [ -f "$PAUSE_FILE" ] && return 0
 
     local info scene want_tun want_group scene_cn
-    info=$(detect_scene)
+    info=$(detect_scene "$hint")
     IFS='|' read -r scene want_tun want_group scene_cn <<<"$info"
 
     local proxies_json
@@ -170,11 +187,14 @@ print_status() {
 
 case "${1:-apply}" in
     apply)
-        apply_smart 0
+        apply_smart 0 ""
+        ;;
+    hint)
+        apply_smart 0 "${2:-}"
         ;;
     force)
         rm -f "$STATE_FILE"
-        apply_smart 1
+        apply_smart 1 ""
         ;;
     toggle)
         if [ -f "$PAUSE_FILE" ]; then

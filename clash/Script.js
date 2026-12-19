@@ -184,13 +184,18 @@ function main(config, profileName) {
 
   config["proxy-groups"] = [...smartGroups, ...patchedGroups];
 
-  // 4. 补强 Antigravity / OpenAI 域名与进程规则（置顶，确保必走智能总出口）
+  // 4. 补强 Antigravity / OpenAI（含 GUI 与 agy/codex CLI）域名与进程规则（置顶，确保必走智能总出口）
   const extraRules = [
     "PROCESS-PATH-REGEX,^/Applications/Antigravity\\.app/.*," + SMART_MAIN,
     "PROCESS-PATH-REGEX,^/Applications/ChatGPT\\.app/.*," + SMART_MAIN,
+    "PROCESS-PATH-REGEX,.*/\\.local/bin/agy$," + SMART_MAIN,
+    "PROCESS-PATH-REGEX,.*/@openai/codex.*," + SMART_MAIN,
     "PROCESS-NAME,Antigravity," + SMART_MAIN,
+    "PROCESS-NAME,antigravity," + SMART_MAIN,
+    "PROCESS-NAME,agy," + SMART_MAIN,
     "PROCESS-NAME,ChatGPT," + SMART_MAIN,
     "PROCESS-NAME,Codex," + SMART_MAIN,
+    "PROCESS-NAME,codex," + SMART_MAIN,
     "DOMAIN-SUFFIX,openai.com," + SMART_MAIN,
     "DOMAIN-SUFFIX,chatgpt.com," + SMART_MAIN,
     "DOMAIN-SUFFIX,oaistatic.com," + SMART_MAIN,

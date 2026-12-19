@@ -103,11 +103,9 @@ apply_smart() {
     local prev_sig=""
     [ -f "$STATE_FILE" ] && prev_sig=$(cat "$STATE_FILE" 2>/dev/null || true)
 
-    # Fast no-op when live Mihomo state already matches desired state
+    # Respect manual node override while the AI scene & TUN state haven't changed!
     if [ "$force" -eq 0 ] && [ "$sig" = "$prev_sig" ] && [ "$cur_tun" = "$want_tun" ] && [ "$cur_mode" = "rule" ]; then
-        if [ "$has_smart" -eq 0 ] || [ "$cur_main" = "$want_group" ]; then
-            return 0
-        fi
+        return 0
     fi
 
     # 1. Ensure rule mode and desired TUN state
@@ -150,13 +148,20 @@ print_status() {
     proxies_json=$(mihomo_get "/proxies") || { echo "offline|智能分流：连接失败"; return 0; }
 
     if printf '%s' "$proxies_json" | jq -e --arg g "$SMART_MAIN" '.proxies[$g] != null' >/dev/null 2>&1; then
-        local active_grp active_node
-        active_grp=$(printf '%s' "$proxies_json" | jq -r --arg g "$SMART_MAIN" '.proxies[$g].now // empty')
-        active_node=$(printf '%s' "$proxies_json" | jq -r --arg g "$active_grp" '.proxies[$g].now // empty')
-        if [ -n "$active_node" ]; then
-            echo "active|智能(${scene_cn})：${active_node}"
+        # Follow nested group chain (select -> fallback -> url-test -> actual leaf node)
+        local leaf_node
+        leaf_node=$(printf '%s' "$proxies_json" | jq -r --arg g "$SMART_MAIN" '
+            .proxies as $p |
+            def resolve($k; $d):
+              if $d <= 0 then $k
+              elif ($p[$k].now // "") != "" then resolve($p[$k].now; $d - 1)
+              else $k end;
+            resolve($g; 5)
+        ' 2>/dev/null || true)
+        if [ -n "$leaf_node" ]; then
+            echo "active|智能(${scene_cn})：${leaf_node}"
         else
-            echo "active|智能(${scene_cn})：${active_grp}"
+            echo "active|智能(${scene_cn})：${want_group}"
         fi
     else
         echo "need_reload|智能(${scene_cn})：需在 Clash Verge 刷新配置"

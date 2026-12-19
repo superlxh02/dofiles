@@ -305,16 +305,22 @@ sketchybar \
 
 # =============================================================================
 # 5B. CENTER DYNAMIC ISLAND (综合灵动岛) — External Main Monitor (display=1) ONLY!
-#     - Top priority: Music / Media playback with Duang-Duang bounce + dancing EQ
-#     - Native Notification Center capture: 5s toast banner (beside music if playing,
-#       or on main island when idle), 30-minute notification history drawer + clear!
+#     - Dedicated island_observer polls media at 1s so clicks NEVER contend with updates
+#     - Dedicated click_script guarantees 1st-click instant Duang-Duang popup toggle
 # =============================================================================
+sketchybar --add item island_observer center \
+    --set island_observer \
+        drawing=off \
+        width=0 \
+        updates=on \
+        update_freq=1 \
+        script="$PLUGIN_DIR/dynamic_island.sh" \
+    --subscribe island_observer media_change display_change system_woke
+
 sketchybar --add item dynamic_island center \
     --set dynamic_island \
         display=1 \
         drawing=off \
-        updates=on \
-        update_freq=1 \
         icon="▁▄█▆▂" \
         icon.font="$FONT_NUM:Bold:14.0" \
         icon.color="$STAR_CYAN" \
@@ -333,8 +339,9 @@ sketchybar --add item dynamic_island center \
         background.height=34 \
         popup.align=center \
         popup.y_offset=10 \
+        click_script="$PLUGIN_DIR/dynamic_island.sh click" \
         script="$PLUGIN_DIR/dynamic_island.sh" \
-    --subscribe dynamic_island media_change display_change system_woke mouse.clicked mouse.entered mouse.exited mouse.exited.global
+    --subscribe dynamic_island mouse.entered mouse.exited mouse.exited.global
 
 # Split-Pill 5s Notification Toast (only shown beside music when media holds top priority)
 sketchybar --add item dynamic_island_toast center \

@@ -42,6 +42,9 @@ stop_prev_anim() {
             kill "$old_pid" 2>/dev/null || true
         fi
     fi
+}
+
+register_anim_pid() {
     printf '%s' "$$" > "$ANIM_PID_FILE"
 }
 
@@ -581,8 +584,10 @@ hide_island() {
 }
 
 # Smooth ~3.3 FPS marquee scrolling + Aurora color-shifting border + gentle frame wave!
+# NOTE: Never pass `display=1` or `drawing=on` inside `--animate` on every frame (causes click hit-rect glitches!)
 animate_playing_ambient() {
     local full_text="$1"
+    register_anim_pid
     local step eq_idx col_idx eq_str eq_col b_col bg_col wave_h disp_text
     for step in 0 1 2; do
         eq_idx=$(next_eq_index)
@@ -599,8 +604,6 @@ animate_playing_ambient() {
         elif is_popup_open; then
             # Keep open popup pill size steady while text scrolls and aurora border shifts
             sketchybar --animate sin 6 --set dynamic_island \
-                display=1 \
-                drawing=on \
                 icon="$eq_str" \
                 icon.font="$FONT_NUM:Bold:14.0" \
                 icon.color="$eq_col" \
@@ -608,8 +611,6 @@ animate_playing_ambient() {
                 background.border_color="$b_col"
         elif [ -f "$HOVER_FILE" ]; then
             sketchybar --animate sin 6 --set dynamic_island \
-                display=1 \
-                drawing=on \
                 icon="$eq_str" \
                 icon.font="$FONT_NUM:Bold:14.0" \
                 icon.color="$eq_col" \
@@ -617,8 +618,6 @@ animate_playing_ambient() {
                 background.border_color=0xeeb8f0ff
         else
             sketchybar --animate sin 8 --set dynamic_island \
-                display=1 \
-                drawing=on \
                 y_offset=0 \
                 icon="$eq_str" \
                 icon.font="$FONT_NUM:Bold:14.0" \
@@ -752,28 +751,31 @@ update_island() {
             fi
         fi
 
-        local pop_title="$title"
-        [ ${#pop_title} -gt 30 ] && pop_title="${pop_title:0:29}…"
-        local pop_sub="${app_label}"
-        [ -n "$artist" ] && [ "$artist" != "null" ] && pop_sub="${artist} · ${app_label}"
-        [ ${#pop_sub} -gt 32 ] && pop_sub="${pop_sub:0:31}…"
+        # Only update popup card & artwork when track or play-state changes (avoids 1Hz JPEG decode stalls!)
+        if [ "$track_sig" != "$prev_sig" ] || [ "$prev_kind" != "media" ]; then
+            local pop_title="$title"
+            [ ${#pop_title} -gt 30 ] && pop_title="${pop_title:0:29}…"
+            local pop_sub="${app_label}"
+            [ -n "$artist" ] && [ "$artist" != "null" ] && pop_sub="${artist} · ${app_label}"
+            [ ${#pop_sub} -gt 32 ] && pop_sub="${pop_sub:0:31}…"
 
-        if [ -s "$ART_FILE" ]; then
-            sketchybar \
-                --set island.pop.art drawing=on background.image="$ART_FILE" background.image.scale=0.18 background.image.corner_radius=10 \
-                --set island.pop.title drawing=on label="$pop_title" \
-                --set island.pop.artist drawing=on label="$pop_sub" \
-                --set island.pop.prev drawing=on \
-                --set island.pop.play drawing=on icon="$play_btn_icon" label="$play_btn_label" \
-                --set island.pop.next drawing=on
-        else
-            sketchybar \
-                --set island.pop.art drawing=off \
-                --set island.pop.title drawing=on label="$pop_title" \
-                --set island.pop.artist drawing=on label="$pop_sub" \
-                --set island.pop.prev drawing=on \
-                --set island.pop.play drawing=on icon="$play_btn_icon" label="$play_btn_label" \
-                --set island.pop.next drawing=on
+            if [ -s "$ART_FILE" ]; then
+                sketchybar \
+                    --set island.pop.art drawing=on background.image="$ART_FILE" background.image.scale=0.18 background.image.corner_radius=10 \
+                    --set island.pop.title drawing=on label="$pop_title" \
+                    --set island.pop.artist drawing=on label="$pop_sub" \
+                    --set island.pop.prev drawing=on \
+                    --set island.pop.play drawing=on icon="$play_btn_icon" label="$play_btn_label" \
+                    --set island.pop.next drawing=on
+            else
+                sketchybar \
+                    --set island.pop.art drawing=off \
+                    --set island.pop.title drawing=on label="$pop_title" \
+                    --set island.pop.artist drawing=on label="$pop_sub" \
+                    --set island.pop.prev drawing=on \
+                    --set island.pop.play drawing=on icon="$play_btn_icon" label="$play_btn_label" \
+                    --set island.pop.next drawing=on
+            fi
         fi
 
         # Sync split-pill 5s notification toast
@@ -790,8 +792,27 @@ update_island() {
             hide_toast
         fi
 
+        # Ensure visibility & hit-rect are cleanly registered BEFORE starting ambient animations!
         if [ "$title" != "$prev_title" ] || [ "$prev_kind" != "media" ]; then
-            rm -f "$MARQUEE_FILE"
+            rm -f "$MARQUEE_FILE" "$HOVER_FILE"
+            local init_disp
+            init_disp=$(next_marquee_frame "$full_text" 1)
+            sketchybar --set dynamic_island \
+                display=1 \
+                drawing=on \
+                y_offset=0 \
+                icon="$eq_str" \
+                icon.font="$FONT_NUM:Bold:14.0" \
+                icon.color="$icon_col" \
+                icon.padding_left=14 \
+                label="$init_disp" \
+                label.drawing=on \
+                label.padding_right=14 \
+                background.height="$rest_h" \
+                background.corner_radius="$rest_r" \
+                background.border_width=1 \
+                background.color=0xec0c1a36 \
+                background.border_color=0xbb7cc4ff
         fi
 
         printf '%s' "$track_sig" > "$STATE_FILE"
@@ -874,12 +895,19 @@ case "$1" in
         fi
         exit 0
         ;;
-    "open_popup")
-        if toggle_popup_fast "dynamic_island"; then
+    "click"|"open_popup")
+        # Query actual live popup.drawing state so 1st click ALWAYS opens even after hide/show transitions!
+        cur_draw=$(sketchybar --query dynamic_island 2>/dev/null | jq -r '.popup.drawing // "off"' 2>/dev/null || echo "off")
+        if [ "$cur_draw" = "on" ]; then
+            rm -f "$POPUP_STATE_FILE"
+            sketchybar --set dynamic_island popup.drawing=off
+            duang_click_close &
+        else
+            close_other_popups "dynamic_island"
+            printf '%s' "dynamic_island" > "$POPUP_STATE_FILE"
+            sketchybar --set dynamic_island popup.drawing=on
             duang_click_open &
             refresh_notif_popup &
-        else
-            duang_click_close &
         fi
         exit 0
         ;;

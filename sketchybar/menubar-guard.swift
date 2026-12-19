@@ -22,7 +22,14 @@ let popupStatePath = "/tmp/sketchybar_open_popup"
 let notifStorePath = "/tmp/sketchybar_notifications.json"
 let notifBannerPath = "/tmp/sketchybar_notif_banner.json"
 let sketchybarBin = "/opt/homebrew/bin/sketchybar"
+let aerospaceBin = "/opt/homebrew/bin/aerospace"
 let dynamicIslandScript = "\(NSHomeDirectory())/.config/sketchybar/plugins/dynamic_island.sh"
+let aeroSyncQueue = DispatchQueue(label: "menubar-guard.aerospace-sync")
+let ignoredActivateBundles: Set<String> = [
+    "com.apple.finder", "com.apple.dock", "com.apple.systemuiserver",
+    "com.apple.controlcenter", "com.apple.notificationcenterui", "com.apple.loginwindow",
+    "bobko.aerospace", "com.vicinae.vicinae", "com.raycast.macos", "org.felixkratz.sketchybar"
+]
 
 let allPopups = [
     "deepseek_logo", "front_app", "weather", "dynamic_island",
@@ -121,6 +128,92 @@ func isPointInsideSketchyBar(_ pt: CGPoint) -> Bool {
         }
     }
     return false
+}
+
+func isPointInsideDock(_ pt: CGPoint) -> Bool {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        return false
+    }
+    for win in list {
+        guard let owner = win[kCGWindowOwnerName as String] as? String,
+              owner == "Dock",
+              let boundsDict = win[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+            continue
+        }
+        // Real Dock bar is thin along an edge (avoid matching full-screen wallpaper/mission control windows)
+        if (rect.height > 20 && rect.height < 220) || (rect.width > 20 && rect.width < 220) {
+            if rect.insetBy(dx: -4, dy: -4).contains(pt) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+func runToolCapture(_ path: String, _ args: [String]) -> String? {
+    guard FileManager.default.isExecutableFile(atPath: path) else { return nil }
+    let task = Process()
+    task.launchPath = path
+    task.arguments = args
+    let outPipe = Pipe()
+    task.standardOutput = outPipe
+    task.standardError = Pipe()
+    do {
+        try task.run()
+        let data = outPipe.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        guard task.terminationStatus == 0 else { return nil }
+        return String(data: data, encoding: .utf8)
+    } catch {
+        return nil
+    }
+}
+
+func syncActivatedAppWorkspace(expectedBundleId: String?) {
+    aeroSyncQueue.async {
+        guard let frontApp = NSWorkspace.shared.frontmostApplication,
+              let bid = frontApp.bundleIdentifier,
+              !ignoredActivateBundles.contains(bid) else {
+            return
+        }
+        if let exp = expectedBundleId, exp != bid {
+            return
+        }
+        guard let focusedOut = runToolCapture(aerospaceBin, ["list-workspaces", "--focused"]),
+              let focusedWS = focusedOut.split(separator: "\n").first.map({ String($0).trimmingCharacters(in: .whitespacesAndNewlines) }),
+              !focusedWS.isEmpty else {
+            return
+        }
+        guard let winsOut = runToolCapture(aerospaceBin, ["list-windows", "--all", "--format", "%{workspace}|%{window-id}|%{app-bundle-id}"]) else {
+            return
+        }
+
+        var targetWinId: String? = nil
+        var targetWS: String = ""
+        for rawLine in winsOut.split(separator: "\n") {
+            let parts = rawLine.split(separator: "|", omittingEmptySubsequences: false)
+            if parts.count < 3 { continue }
+            let ws = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let wid = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let winBid = String(parts[2]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if winBid == bid {
+                // App already has a window on the currently focused workspace -> no switch needed
+                if ws == focusedWS {
+                    return
+                }
+                if targetWinId == nil && !wid.isEmpty {
+                    targetWinId = wid
+                    targetWS = ws
+                }
+            }
+        }
+
+        if let wid = targetWinId {
+            logMsg("SYNC WORKSPACE bundle=\(bid) winId=\(wid) \(focusedWS)->\(targetWS)")
+            _ = runToolCapture(aerospaceBin, ["focus", "--window-id", wid])
+        }
+    }
 }
 
 func dismissOpenPopupIfOutside(_ clickPt: CGPoint) {
@@ -239,6 +332,7 @@ func recordNotification(app: String, title: String, body: String) {
         return
     }
     recentNotifHashes[sig] = now
+    logMsg("CAPTURED NOTIF app=\(app) title=\(title)")
 
     let fmt = DateFormatter()
     fmt.dateFormat = "HH:mm"
@@ -295,7 +389,15 @@ func processBannerElement(_ bannerElem: AXUIElement) {
     collectBannerTexts(bannerElem, depth: 0, out: &texts)
     if texts.isEmpty { return }
 
-    // Parse texts cleanly: usually [App/Title, Subtitle/Body, ...]
+    // Parse texts cleanly: Sequoia AX summary often puts "AppName，Title, Body，来自iPhone" in texts[0]
+    let rawApp = texts[0]
+    let shortApp: String
+    if let range = rawApp.range(of: "，") ?? rawApp.range(of: ",") {
+        shortApp = String(rawApp[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+    } else {
+        shortApp = rawApp
+    }
+
     let app: String
     let title: String
     let body: String
@@ -304,16 +406,15 @@ func processBannerElement(_ bannerElem: AXUIElement) {
         title = texts[0]
         body = ""
     } else if texts.count == 2 {
-        app = texts[0]
+        app = shortApp.isEmpty ? texts[0] : shortApp
         title = texts[1]
         body = ""
     } else {
-        app = texts[0]
+        app = shortApp.isEmpty ? texts[0] : shortApp
         title = texts[1]
         body = texts[2...].joined(separator: " · ")
     }
 
-    logMsg("CAPTURED NOTIF app=\(app) title=\(title)")
     recordNotification(app: app, title: title, body: body)
 
     // Dismiss the native top-right banner cleanly after capturing so it doesn't sit under SketchyBar
@@ -472,10 +573,19 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
     }
 
     if type == .leftMouseDown || type == .rightMouseDown {
+        let pt = event.location
         if FileManager.default.fileExists(atPath: popupStatePath) {
-            let pt = event.location
             DispatchQueue.main.async {
                 dismissOpenPopupIfOutside(pt)
+            }
+        }
+        if type == .leftMouseDown {
+            DispatchQueue.main.async {
+                if isPointInsideDock(pt) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                        syncActivatedAppWorkspace(expectedBundleId: nil)
+                    }
+                }
             }
         }
         return Unmanaged.passUnretained(event)
@@ -562,6 +672,24 @@ let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
 
+// Observe app activation (Dock click / Cmd+Tab / Spotlight) -> ensure AeroSpace jumps to app's workspace
+// Fixes apps like QQ Music whose custom window doesn't trigger AeroSpace's native AX focus jump
+let appActivateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+    forName: NSWorkspace.didActivateApplicationNotification,
+    object: nil,
+    queue: .main
+) { notif in
+    guard let app = notif.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+          let bid = app.bundleIdentifier,
+          !ignoredActivateBundles.contains(bid) else {
+        return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+        syncActivatedAppWorkspace(expectedBundleId: bid)
+    }
+}
+_ = appActivateObserver
+
 // Attach NotificationCenter AX observer + periodic lightweight scan (0.35s)
 scanNotificationCenterBanners()
 let notifTimer = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { _ in
@@ -579,5 +707,8 @@ RunLoop.current.add(notifTimer, forMode: .common)
 RunLoop.current.add(monitorTimer, forMode: .common)
 RunLoop.current.add(watchdog, forMode: .common)
 
+let nsApp = NSApplication.shared
+nsApp.setActivationPolicy(.prohibited)
+
 clampFocusedWindowBelowBar()
-CFRunLoopRun()
+nsApp.run()

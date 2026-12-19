@@ -2,14 +2,17 @@
 # =============================================================================
 # DeepSeek Unified Mac Dynamic Island (综合灵动岛) — External Main Screen ONLY
 # - Top Priority Layer: Music & Video playback (media-control + QQMusic fix)
-#   with Duang-Duang spring bounce + ~4.5 FPS dancing equalizer visualizer
+#   * Smooth UTF-8 marquee text scrolling while playing
+#   * Luminous Aurora border color-cycling + gentle breathing frame wave + dancing EQ
+#   * NO constant Duang bouncing during playback!
+#   * Exclusive Duang-Duang elastic spring animation ONLY on click open / click close!
 # - Native Notification Capture (via menubar-guard AXObserver):
 #   * Incoming notification displays for 5 seconds, then hides/collapses
-#   * If music is playing, music stays uninterrupted on the primary pill while
-#     a split-pill 5s notification toast springs out beside it
-#   * Clicking the center capsule opens the unified drawer: Music Controls +
-#     all notifications from the last 30 minutes with 1-click & Clear All
+#   * Clicking the center capsule opens the unified drawer (Music + 30-min Notifications)
 # =============================================================================
+
+export LC_ALL=en_US.UTF-8
+export LANG=en_US.UTF-8
 
 CONFIG_DIR="${CONFIG_DIR:-$HOME/.config/sketchybar}"
 source "$CONFIG_DIR/colors.sh"
@@ -20,8 +23,11 @@ MEDIA_ACTIVE_FILE="/tmp/sketchybar_island_media_active"
 TOAST_STATE_FILE="/tmp/sketchybar_island_toast_state"
 ART_FILE="/tmp/sketchybar_island_art.jpg"
 EQ_FILE="/tmp/sketchybar_island_eq"
+MARQUEE_FILE="/tmp/sketchybar_island_marquee"
+COLOR_FILE="/tmp/sketchybar_island_color"
 DISPLAY_CACHE="/tmp/sketchybar_main_display_builtin"
 HOVER_FILE="/tmp/sketchybar_island_hover"
+CLICK_ANIM_FILE="/tmp/sketchybar_island_click_anim"
 ANIM_PID_FILE="/tmp/sketchybar_island_anim.pid"
 TOAST_PID_FILE="/tmp/sketchybar_island_toast.pid"
 NOTIF_STORE="/tmp/sketchybar_notifications.json"
@@ -37,6 +43,10 @@ stop_prev_anim() {
         fi
     fi
     printf '%s' "$$" > "$ANIM_PID_FILE"
+}
+
+is_popup_open() {
+    [ -f "$POPUP_STATE_FILE" ] && [ "$(cat "$POPUP_STATE_FILE" 2>/dev/null || true)" = "dynamic_island" ]
 }
 
 # Returns 0 if current main display is the built-in MacBook screen, 1 if external
@@ -210,66 +220,24 @@ set_media_popup_visible() {
     fi
 }
 
-# Bold elastic "DUANG-DUANG" spring drop & bounce for primary island
-duang_pop_in() {
+# Smooth calm appear/update (NO aggressive Duang bouncing during playback!)
+smooth_island_show() {
     local icon="$1"
     local icon_col="$2"
     local title="$3"
     local rest_h="$4"
     local rest_r="$5"
     local rest_bg="${6:-0xec0c1a36}"
-    local rest_border="${7:-0xaa7cc4ff}"
+    local rest_border="${7:-0xbb7cc4ff}"
 
-    sketchybar --set dynamic_island \
+    sketchybar --animate sin 10 --set dynamic_island \
         display=1 \
         drawing=on \
-        y_offset=-12 \
+        y_offset=0 \
         icon="$icon" \
         icon.color="$icon_col" \
         label="$title" \
         label.drawing=on \
-        background.height=14 \
-        background.corner_radius=7 \
-        background.border_width=2 \
-        icon.padding_left=4 \
-        label.padding_right=4 \
-        background.color=0xf513326b \
-        background.border_color=0xffb8f0ff
-
-    sketchybar --animate tanh 8 --set dynamic_island \
-        y_offset=4 \
-        background.height=41 \
-        background.corner_radius=20 \
-        background.border_width=2 \
-        icon.padding_left=24 \
-        label.padding_right=24 \
-        background.color=0xf81d4ed8 \
-        background.border_color=0xffc7f3ff
-    sleep 0.14
-
-    sketchybar --animate tanh 7 --set dynamic_island \
-        y_offset=-2 \
-        background.height=28 \
-        background.corner_radius=14 \
-        background.border_width=1 \
-        icon.padding_left=10 \
-        label.padding_right=10 \
-        background.color=0xec0e2247 \
-        background.border_color="$ACTIVE_BORDER"
-    sleep 0.11
-
-    sketchybar --animate sin 6 --set dynamic_island \
-        y_offset=1 \
-        background.height=36 \
-        background.corner_radius=18 \
-        icon.padding_left=16 \
-        label.padding_right=16 \
-        background.color=0xf0112a57 \
-        background.border_color=0xcc8ad4ff
-    sleep 0.09
-
-    sketchybar --animate sin 8 --set dynamic_island \
-        y_offset=0 \
         background.height="$rest_h" \
         background.corner_radius="$rest_r" \
         background.border_width=1 \
@@ -279,52 +247,133 @@ duang_pop_in() {
         background.border_color="$rest_border"
 }
 
-# Bouncy Duang split-pill toast beside music (keeps music at top priority!)
-duang_toast_pop_in() {
+# Exclusive DUANG-DUANG elastic spring animation when CLICKING to OPEN popup!
+duang_click_open() {
+    touch "$CLICK_ANIM_FILE"
+    # Frame 1: Quick elastic overshoot swell (DUANG!)
+    sketchybar --animate tanh 7 --set dynamic_island \
+        y_offset=3 \
+        background.height=41 \
+        background.corner_radius=20 \
+        background.border_width=2 \
+        icon.padding_left=22 \
+        label.padding_right=22 \
+        background.color=0xf81d4ed8 \
+        background.border_color=0xffc7f3ff
+    sleep 0.12
+
+    # Frame 2: Crisp spring rebound squeeze
+    sketchybar --animate tanh 6 --set dynamic_island \
+        y_offset=-1 \
+        background.height=30 \
+        background.corner_radius=15 \
+        background.border_width=1 \
+        icon.padding_left=12 \
+        label.padding_right=12 \
+        background.color=0xf0112a57 \
+        background.border_color="$ACTIVE_BORDER"
+    sleep 0.09
+
+    # Frame 3: Settle smoothly into illuminated expanded-open state
+    sketchybar --animate sin 8 --set dynamic_island \
+        y_offset=1 \
+        background.height=37 \
+        background.corner_radius=18 \
+        background.border_width=2 \
+        icon.padding_left=18 \
+        label.padding_right=18 \
+        background.color=0xf416346b \
+        background.border_color=0xee9ae6ff
+    sleep 0.08
+    rm -f "$CLICK_ANIM_FILE"
+}
+
+# Exclusive DUANG-DUANG elastic spring animation when CLICKING to CLOSE popup!
+duang_click_close() {
+    touch "$CLICK_ANIM_FILE"
+    local rest_h=34 rest_r=17 rest_pad=14 rest_bg="0xec0c1a36" rest_border="0xbb7cc4ff"
+    local cur_state=""
+    [ -f "$STATE_FILE" ] && cur_state=$(cat "$STATE_FILE" 2>/dev/null || true)
+    case "$cur_state" in
+        notif_badge\|*)
+            rest_h=28; rest_r=14; rest_pad=11; rest_bg="0xd80d1d3b"; rest_border="0x99ffd699"
+            ;;
+        notif_toast\|*)
+            rest_h=34; rest_r=17; rest_pad=14; rest_bg="0xf0112446"; rest_border="0xddffd699"
+            ;;
+    esac
+
+    # Frame 1: Elastic snap-in squeeze
+    sketchybar --animate tanh 6 --set dynamic_island \
+        y_offset=-3 \
+        background.height=24 \
+        background.corner_radius=12 \
+        background.border_width=2 \
+        icon.padding_left=8 \
+        label.padding_right=8 \
+        background.color=0xf2153673 \
+        background.border_color=0xffb8f0ff
+    sleep 0.10
+
+    # Frame 2: Gentle elastic rebound
+    sketchybar --animate tanh 6 --set dynamic_island \
+        y_offset=2 \
+        background.height=$((rest_h + 3)) \
+        background.corner_radius=$((rest_r + 1)) \
+        background.border_width=1 \
+        icon.padding_left=$((rest_pad + 3)) \
+        label.padding_right=$((rest_pad + 3)) \
+        background.color=0xef0f244a \
+        background.border_color="$ACTIVE_BORDER"
+    sleep 0.09
+
+    # Frame 3: Settle smoothly back into resting pill
+    sketchybar --animate sin 8 --set dynamic_island \
+        y_offset=0 \
+        background.height="$rest_h" \
+        background.corner_radius="$rest_r" \
+        background.border_width=1 \
+        icon.padding_left="$rest_pad" \
+        label.padding_right="$rest_pad" \
+        background.color="$rest_bg" \
+        background.border_color="$rest_border"
+    sleep 0.08
+    rm -f "$CLICK_ANIM_FILE"
+}
+
+# Smooth split-pill 5s notification toast beside music (no jarring jump)
+show_toast_pill() {
     local text="$1"
     sketchybar --set dynamic_island_toast \
         display=1 \
         drawing=on \
-        y_offset=-10 \
+        y_offset=0 \
         icon="󰂚" \
         icon.color="$WARM_PEARL" \
         label="$text" \
-        background.height=14 \
-        background.corner_radius=7 \
-        icon.padding_left=4 \
-        label.padding_right=4 \
-        background.color=0xf61d3a6e \
-        background.border_color=0xffffe4b5
+        background.height=24 \
+        background.corner_radius=12 \
+        icon.padding_left=8 \
+        label.padding_right=8 \
+        background.color=0xf0112446 \
+        background.border_color=0xddffd699
 
-    sketchybar --animate tanh 8 --set dynamic_island_toast \
-        y_offset=3 \
-        background.height=38 \
-        background.corner_radius=19 \
-        icon.padding_left=18 \
-        label.padding_right=18 \
-        background.border_width=2 \
-        background.border_color=0xffffe4b5
-    sleep 0.13
-
-    sketchybar --animate sin 8 --set dynamic_island_toast \
-        y_offset=0 \
+    sketchybar --animate sin 10 --set dynamic_island_toast \
         background.height=32 \
         background.corner_radius=16 \
         icon.padding_left=12 \
         label.padding_right=12 \
         background.border_width=1 \
-        background.color=0xf0112446 \
-        background.border_color=0xddffd699
+        background.border_color=0xeeffe2a8
 }
 
 hide_toast() {
     if [ -f "$TOAST_STATE_FILE" ]; then
         rm -f "$TOAST_STATE_FILE"
-        sketchybar --animate tanh 8 --set dynamic_island_toast \
-            y_offset=-10 \
-            background.height=10 \
-            icon.padding_left=2 \
-            label.padding_right=2 \
+        sketchybar --animate sin 8 --set dynamic_island_toast \
+            background.height=16 \
+            icon.padding_left=4 \
+            label.padding_right=4 \
             drawing=off
     else
         sketchybar --set dynamic_island_toast drawing=off
@@ -363,60 +412,40 @@ show_notif_mini_pill() {
         background.border_color=0x99ffd699
 }
 
-duang_hover_in() {
+# Subtle classy hover glow (keeps Duang-Duang exclusive to click open/close!)
+hover_glow_in() {
     touch "$HOVER_FILE"
-    sketchybar --animate tanh 8 --set dynamic_island \
-        y_offset=2 \
-        background.height=40 \
-        background.corner_radius=20 \
-        background.border_width=2 \
-        icon.padding_left=22 \
-        label.padding_right=22 \
-        background.color=0xf6193e82 \
-        background.border_color=0xffb8f0ff
+    if is_popup_open; then return; fi
+    sketchybar --animate sin 8 --set dynamic_island \
+        background.color=0xf2132c5c \
+        background.border_color=0xeeb8f0ff
 }
 
-duang_hover_out() {
+hover_glow_out() {
     rm -f "$HOVER_FILE"
+    if is_popup_open; then return; fi
     local cur_state=""
     [ -f "$STATE_FILE" ] && cur_state=$(cat "$STATE_FILE" 2>/dev/null || true)
     case "$cur_state" in
         notif_badge\|*)
-            sketchybar --animate tanh 10 --set dynamic_island \
-                y_offset=0 \
-                background.height=28 \
-                background.corner_radius=14 \
-                background.border_width=1 \
-                icon.padding_left=11 \
-                label.padding_right=11 \
+            sketchybar --animate sin 8 --set dynamic_island \
                 background.color=0xd80d1d3b \
                 background.border_color=0x99ffd699
             ;;
         notif_toast\|*)
-            sketchybar --animate tanh 10 --set dynamic_island \
-                y_offset=0 \
-                background.height=34 \
-                background.corner_radius=17 \
-                background.border_width=1 \
-                icon.padding_left=14 \
-                label.padding_right=14 \
+            sketchybar --animate sin 8 --set dynamic_island \
                 background.color=0xf0112446 \
                 background.border_color=0xddffd699
             ;;
         *)
-            sketchybar --animate tanh 10 --set dynamic_island \
-                y_offset=0 \
-                background.height=34 \
-                background.corner_radius=17 \
-                background.border_width=1 \
-                icon.padding_left=14 \
-                label.padding_right=14 \
+            sketchybar --animate sin 8 --set dynamic_island \
                 background.color=0xec0c1a36 \
-                background.border_color=0xaa7cc4ff
+                background.border_color=0xbb7cc4ff
             ;;
     esac
 }
 
+# Dancing 5-bar equalizer + Luminous DeepSeek Aurora border color shift + gentle breathing wave
 EQ_FRAMES=(
     "▁▄█▆▂"
     "▃▇▅▂█"
@@ -434,17 +463,43 @@ EQ_COLORS=(
     "0xff9ae6ff"
     "0xffb0a6ff"
     "0xff6ee7b7"
-    "0xff67d5ff"
+    "0xff5eead4"
     "0xff7cc4ff"
     "0xff9ae6ff"
 )
 
-BORDER_PULSE=(
-    "0xcc7cc4ff"
+AURORA_BORDERS=(
+    "0xee67d5ff"
+    "0xee56b8ff"
+    "0xee4d8bff"
+    "0xee7480ff"
+    "0xeea38dff"
+    "0xeec09aff"
+    "0xee85b5ff"
+    "0xee6ee7b7"
+    "0xee5eead4"
+    "0xee67d5ff"
+    "0xee7cc4ff"
     "0xee9ae6ff"
-    "0x994d8bff"
-    "0xdd67d5ff"
 )
+
+AURORA_BGS=(
+    "0xec0c1c3a"
+    "0xed0d2042"
+    "0xee0f234a"
+    "0xed122146"
+    "0xec152044"
+    "0xed132245"
+    "0xee0f2448"
+    "0xed0c2440"
+    "0xec0b213d"
+    "0xed0c1e3c"
+    "0xee0e2144"
+    "0xed0d1e3e"
+)
+
+# Gentle capsule height breathing wave (smooth up-and-down float feel without bouncing!)
+WAVE_HEIGHTS=(32 34 35 34 33 35 34 32 33 35 34 33)
 
 next_eq_index() {
     local idx=0
@@ -452,6 +507,38 @@ next_eq_index() {
     idx=$(( (idx + 1) % ${#EQ_FRAMES[@]} ))
     printf '%s' "$idx" > "$EQ_FILE"
     echo "$idx"
+}
+
+next_color_index() {
+    local idx=0
+    [ -f "$COLOR_FILE" ] && idx=$(cat "$COLOR_FILE" 2>/dev/null || echo 0)
+    idx=$(( (idx + 1) % ${#AURORA_BORDERS[@]} ))
+    printf '%s' "$idx" > "$COLOR_FILE"
+    echo "$idx"
+}
+
+# Smooth UTF-8 marquee text window (scrolls continuously when text is longer than viewport)
+next_marquee_frame() {
+    local full_text="$1"
+    local reset="${2:-0}"
+    local win_len=18
+
+    if [ "${#full_text}" -le "$win_len" ]; then
+        printf '%s' "$full_text"
+        return
+    fi
+
+    local loop_str="${full_text}   ✦   "
+    local loop_len=${#loop_str}
+    local doubled="${loop_str}${loop_str}"
+
+    local offset=0
+    if [ "$reset" -eq 0 ] && [ -f "$MARQUEE_FILE" ]; then
+        offset=$(cat "$MARQUEE_FILE" 2>/dev/null || echo 0)
+        offset=$(( (offset + 1) % loop_len ))
+    fi
+    printf '%s' "$offset" > "$MARQUEE_FILE"
+    printf '%s' "${doubled:$offset:$win_len}"
 }
 
 friendly_app() {
@@ -472,18 +559,20 @@ friendly_app() {
 }
 
 hide_island() {
-    rm -f "$HOVER_FILE" "$MEDIA_ACTIVE_FILE"
+    rm -f "$HOVER_FILE" "$MEDIA_ACTIVE_FILE" "$MARQUEE_FILE"
     hide_toast
     if [ -f "$STATE_FILE" ]; then
         rm -f "$STATE_FILE"
-        if [ -f "$POPUP_STATE_FILE" ] && [ "$(cat "$POPUP_STATE_FILE" 2>/dev/null)" = "dynamic_island" ]; then
+        if [ -f "$CLICK_ANIM_FILE" ]; then
+            :
+        elif is_popup_open; then
             rm -f "$POPUP_STATE_FILE"
         fi
-        sketchybar --animate tanh 10 --set dynamic_island \
-            y_offset=-10 \
-            background.height=10 \
-            icon.padding_left=2 \
-            label.padding_right=2 \
+        sketchybar --animate sin 10 --set dynamic_island \
+            y_offset=0 \
+            background.height=14 \
+            icon.padding_left=4 \
+            label.padding_right=4 \
             popup.drawing=off \
             drawing=off
     else
@@ -491,38 +580,59 @@ hide_island() {
     fi
 }
 
-pulse_playing_frames() {
-    local bar_text="$1"
-    local step idx eq_str eq_col b_col
-    for step in 0 1 2 3; do
-        idx=$(next_eq_index)
-        eq_str="${EQ_FRAMES[$idx]}"
-        eq_col="${EQ_COLORS[$idx]}"
-        b_col="${BORDER_PULSE[$step]}"
+# Smooth ~3.3 FPS marquee scrolling + Aurora color-shifting border + gentle frame wave!
+animate_playing_ambient() {
+    local full_text="$1"
+    local step eq_idx col_idx eq_str eq_col b_col bg_col wave_h disp_text
+    for step in 0 1 2; do
+        eq_idx=$(next_eq_index)
+        col_idx=$(next_color_index)
+        eq_str="${EQ_FRAMES[$eq_idx]}"
+        eq_col="${EQ_COLORS[$eq_idx]}"
+        b_col="${AURORA_BORDERS[$col_idx]}"
+        bg_col="${AURORA_BGS[$col_idx]}"
+        wave_h="${WAVE_HEIGHTS[$col_idx]}"
+        disp_text=$(next_marquee_frame "$full_text" 0)
 
-        if [ -f "$HOVER_FILE" ]; then
-            sketchybar --set dynamic_island \
+        if [ -f "$CLICK_ANIM_FILE" ]; then
+            :
+        elif is_popup_open; then
+            # Keep open popup pill size steady while text scrolls and aurora border shifts
+            sketchybar --animate sin 6 --set dynamic_island \
                 display=1 \
                 drawing=on \
                 icon="$eq_str" \
                 icon.font="$FONT_NUM:Bold:14.0" \
                 icon.color="$eq_col" \
-                label="$bar_text"
+                label="$disp_text" \
+                background.border_color="$b_col"
+        elif [ -f "$HOVER_FILE" ]; then
+            sketchybar --animate sin 6 --set dynamic_island \
+                display=1 \
+                drawing=on \
+                icon="$eq_str" \
+                icon.font="$FONT_NUM:Bold:14.0" \
+                icon.color="$eq_col" \
+                label="$disp_text" \
+                background.border_color=0xeeb8f0ff
         else
-            local h=34
-            [ "$((step % 2))" -eq 1 ] && h=35
-            sketchybar --animate sin 5 --set dynamic_island \
+            sketchybar --animate sin 8 --set dynamic_island \
                 display=1 \
                 drawing=on \
+                y_offset=0 \
                 icon="$eq_str" \
                 icon.font="$FONT_NUM:Bold:14.0" \
                 icon.color="$eq_col" \
-                label="$bar_text" \
-                background.height="$h" \
-                background.corner_radius=17 \
+                icon.padding_left=14 \
+                label="$disp_text" \
+                label.padding_right=14 \
+                background.height="$wave_h" \
+                background.corner_radius=$(( wave_h / 2 )) \
+                background.border_width=1 \
+                background.color="$bg_col" \
                 background.border_color="$b_col"
         fi
-        [ "$step" -lt 3 ] && sleep 0.21
+        [ "$step" -lt 2 ] && sleep 0.29
     done
 }
 
@@ -555,14 +665,14 @@ handle_notify() {
     # Music ALWAYS owns top priority on the primary pill!
     if [ -f "$MEDIA_ACTIVE_FILE" ]; then
         printf '%s' "$bid" > "$TOAST_STATE_FILE"
-        duang_toast_pop_in "$btext"
+        show_toast_pill "$btext"
     else
         stop_prev_anim
         hide_toast
         set_media_popup_visible off
         printf 'notif_toast|%s' "$bid" > "$STATE_FILE"
         sketchybar --set dynamic_island icon.font="$FONT_ICON:Bold:15.0"
-        duang_pop_in "󰂚" "$WARM_PEARL" "$btext" 34 17 0xf0112446 0xddffd699
+        smooth_island_show "󰂚" "$WARM_PEARL" "$btext" 34 17 0xf0112446 0xddffd699
     fi
 }
 
@@ -582,7 +692,7 @@ update_island() {
     fi
 
     # -------------------------------------------------------------------------
-    # BRANCH A: MUSIC / MEDIA ACTIVE -> ALWAYS TOP PRIORITY ON PRIMARY ISLAND
+    # BRANCH A: MUSIC / MEDIA ACTIVE -> TOP PRIORITY + MARQUEE + AURORA WAVE
     # -------------------------------------------------------------------------
     if [ -n "$title" ]; then
         touch "$MEDIA_ACTIVE_FILE"
@@ -595,12 +705,14 @@ update_island() {
         local app_label
         app_label=$(friendly_app "$bundle")
 
-        local bar_text="$title"
+        local full_text="$title"
         if [ -n "$artist" ] && [ "$artist" != "null" ]; then
-            bar_text="${title} · ${artist}"
+            full_text="${title} · ${artist}"
         fi
-        if [ ${#bar_text} -gt 28 ]; then
-            bar_text="${bar_text:0:27}…"
+
+        local paused_text="$full_text"
+        if [ "${#paused_text}" -gt 22 ]; then
+            paused_text="${paused_text:0:21}…"
         fi
 
         local eq_str icon_col play_btn_icon play_btn_label rest_h rest_r
@@ -626,11 +738,10 @@ update_island() {
         local prev_sig=""
         [ -f "$STATE_FILE" ] && prev_sig=$(cat "$STATE_FILE" 2>/dev/null || true)
 
-        local prev_kind prev_rest prev_title prev_playing
+        local prev_kind prev_rest prev_title
         prev_kind="${prev_sig%%|*}"
         prev_rest="${prev_sig#*|}"
         prev_title="${prev_rest%%|*}"
-        prev_playing="${prev_sig##*|}"
 
         if [ "$title" != "$prev_title" ] || [ ! -f "$ART_FILE" ]; then
             art_b64=$(printf '%s' "$raw" | jq -r '.artworkData // empty')
@@ -665,7 +776,7 @@ update_island() {
                 --set island.pop.next drawing=on
         fi
 
-        # Keep split-pill toast synced with 5s banner expiry
+        # Sync split-pill 5s notification toast
         local banner_line bid btext
         if banner_line=$(read_active_banner); then
             IFS=$'\t' read -r bid btext <<< "$banner_line"
@@ -673,32 +784,36 @@ update_island() {
             [ -f "$TOAST_STATE_FILE" ] && prev_toast_id=$(cat "$TOAST_STATE_FILE" 2>/dev/null || true)
             if [ "$bid" != "$prev_toast_id" ] && [ -n "$btext" ]; then
                 printf '%s' "$bid" > "$TOAST_STATE_FILE"
-                duang_toast_pop_in "$btext" &
+                show_toast_pill "$btext" &
             fi
         else
             hide_toast
         fi
 
-        if [ "$prev_kind" != "media" ] || [ "$title" != "$prev_title" ] || { [ "$playing" = "true" ] && [ "$prev_playing" != "true" ]; }; then
-            printf '%s' "$track_sig" > "$STATE_FILE"
-            sketchybar --set dynamic_island icon.font="$FONT_NUM:Bold:14.0" icon.padding_right=8
-            duang_pop_in "$eq_str" "$icon_col" "$bar_text" "$rest_h" "$rest_r"
-        elif [ "$playing" = "true" ]; then
-            printf '%s' "$track_sig" > "$STATE_FILE"
-            pulse_playing_frames "$bar_text"
+        if [ "$title" != "$prev_title" ] || [ "$prev_kind" != "media" ]; then
+            rm -f "$MARQUEE_FILE"
+        fi
+
+        printf '%s' "$track_sig" > "$STATE_FILE"
+
+        if [ "$playing" = "true" ]; then
+            animate_playing_ambient "$full_text"
         else
-            printf '%s' "$track_sig" > "$STATE_FILE"
-            if [ ! -f "$HOVER_FILE" ]; then
-                sketchybar --animate sin 8 --set dynamic_island \
+            if ! is_popup_open && [ ! -f "$HOVER_FILE" ]; then
+                sketchybar --animate sin 10 --set dynamic_island \
                     display=1 \
                     drawing=on \
                     y_offset=0 \
                     icon="$eq_str" \
                     icon.font="$FONT_ICON:Bold:14.0" \
                     icon.color="$icon_col" \
-                    label="$bar_text" \
+                    icon.padding_left=14 \
+                    label="$paused_text" \
+                    label.padding_right=14 \
                     background.height="$rest_h" \
                     background.corner_radius="$rest_r" \
+                    background.border_width=1 \
+                    background.color=0xdc0b172e \
                     background.border_color=0x667cc4ff
             fi
         fi
@@ -709,7 +824,7 @@ update_island() {
     # BRANCH B: NO MEDIA PLAYING -> 5s NOTIFICATION TOAST OR 30-MIN MINI BADGE
     # -------------------------------------------------------------------------
     if [ -f "$MEDIA_ACTIVE_FILE" ]; then
-        rm -f "$MEDIA_ACTIVE_FILE"
+        rm -f "$MEDIA_ACTIVE_FILE" "$MARQUEE_FILE"
         set_media_popup_visible off
     fi
     hide_toast
@@ -722,7 +837,7 @@ update_island() {
         if [ "$cur_state" != "notif_toast|${bid}" ] && [ -n "$btext" ]; then
             printf 'notif_toast|%s' "$bid" > "$STATE_FILE"
             sketchybar --set dynamic_island icon.font="$FONT_ICON:Bold:15.0"
-            duang_pop_in "󰂚" "$WARM_PEARL" "$btext" 34 17 0xf0112446 0xddffd699
+            smooth_island_show "󰂚" "$WARM_PEARL" "$btext" 34 17 0xf0112446 0xddffd699
         fi
         return
     fi
@@ -749,7 +864,6 @@ case "$1" in
         exit 0
         ;;
     "expire_toast")
-        # Only expire if no newer banner extended expiresAt
         if read_active_banner >/dev/null 2>&1; then
             exit 0
         fi
@@ -762,7 +876,10 @@ case "$1" in
         ;;
     "open_popup")
         if toggle_popup_fast "dynamic_island"; then
+            duang_click_open &
             refresh_notif_popup &
+        else
+            duang_click_close &
         fi
         exit 0
         ;;
@@ -801,6 +918,8 @@ case "$1" in
         refresh_notif_popup
         if [ ! -f "$MEDIA_ACTIVE_FILE" ]; then
             hide_island
+        else
+            duang_click_close &
         fi
         exit 0
         ;;
@@ -830,17 +949,17 @@ case "$SENDER" in
         ;;
     "mouse.clicked")
         if toggle_popup_fast "dynamic_island"; then
-            duang_hover_in
+            duang_click_open &
             refresh_notif_popup &
         else
-            duang_hover_out
+            duang_click_close &
         fi
         ;;
     "mouse.entered")
-        duang_hover_in
+        hover_glow_in
         ;;
     "mouse.exited")
-        duang_hover_out
+        hover_glow_out
         ;;
     "mouse.exited.global")
         ;;

@@ -251,30 +251,21 @@ alt-shift-l = ['join-with right', 'mode main']
 
 # -----------------------------------------------------------------------------
 # 工作区 1（chat）：微信 · QQ · 企业微信
-# 注：微信 / QQ 仅主窗口平铺并归入工作区 1，表情包面板 / 图片预览 / 弹窗等子窗口保持浮动，
-#     防止被 AeroSpace 强行平铺或挪动导致焦点丢失闪退。
+# 注：不强制写 layout tiling，交由 AeroSpace 内置弹窗识别（isDialogHeuristic）处理：
+#     主窗口自动平铺在工作区 1，而微信 4.x (Qt) 表情包列表 / 图片预览等无标题栏弹窗
+#     自动保持浮动，不被强行塞进 h_tiles 导致闪退消失。
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.tencent.xinWeChat'
-if.window-title-regex-substring = '^(微信|WeChat)(\s*\(.*\))?$'
-run = ['layout tiling', 'move-node-to-workspace 1']
-
-[[on-window-detected]]
-if.app-id = 'com.tencent.xinWeChat'
-run = ['layout floating']
+run = ['move-node-to-workspace 1']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.qq'
-if.window-title-regex-substring = '^QQ$'
-run = ['layout tiling', 'move-node-to-workspace 1']
-
-[[on-window-detected]]
-if.app-id = 'com.tencent.qq'
-run = ['layout floating']
+run = ['move-node-to-workspace 1']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.WeWorkMac'
-run = ['layout tiling', 'move-node-to-workspace 1']
+run = ['move-node-to-workspace 1']
 
 # -----------------------------------------------------------------------------
 # 工作区 2（work）：Markdown 编辑器 · 飞书 · WPS · 浏览器

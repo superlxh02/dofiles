@@ -989,7 +989,7 @@ sketchybar --add bracket perf_island cpu.graph cpu_pct memory \
 # =============================================================================
 # 10. Start Native Menu Bar Hover Guard & Initial Sync
 # =============================================================================
-rm -f /tmp/sketchybar_open_popup
+rm -f /tmp/sketchybar_open_popup /tmp/sketchybar_island_state /tmp/sketchybar_island_media_active /tmp/sketchybar_island_toast_state /tmp/sketchybar_island_click_anim /tmp/sketchybar_island_hover
 pkill -f "/.config/sketchybar/menubar-guard" 2>/dev/null || true
 nohup "$CONFIG_DIR/menubar-guard" </dev/null >/dev/null 2>&1 &
 

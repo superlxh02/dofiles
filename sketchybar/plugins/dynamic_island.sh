@@ -20,6 +20,7 @@ source "$CONFIG_DIR/plugins/icon_map.sh"
 
 STATE_FILE="/tmp/sketchybar_island_state"
 MEDIA_ACTIVE_FILE="/tmp/sketchybar_island_media_active"
+MEDIA_BUNDLE_FILE="/tmp/sketchybar_island_bundle"
 TOAST_STATE_FILE="/tmp/sketchybar_island_toast_state"
 ART_FILE="/tmp/sketchybar_island_art.jpg"
 EQ_FILE="/tmp/sketchybar_island_eq"
@@ -703,6 +704,7 @@ update_island() {
         playing=$(printf '%s' "$raw" | jq -r 'if (.playing == true) or ((.playbackRate // 0) > 0) then "true" else "false" end')
         artist=$(printf '%s' "$raw" | jq -r '.artist // empty')
         bundle=$(printf '%s' "$raw" | jq -r '.bundleIdentifier // empty')
+        [ -n "$bundle" ] && printf '%s' "$bundle" > "$MEDIA_BUNDLE_FILE"
 
         local app_label
         app_label=$(friendly_app "$bundle")
@@ -760,7 +762,8 @@ update_island() {
             [ ${#pop_title} -gt 30 ] && pop_title="${pop_title:0:29}…"
             local pop_sub="${app_label}"
             [ -n "$artist" ] && [ "$artist" != "null" ] && pop_sub="${artist} · ${app_label}"
-            [ ${#pop_sub} -gt 32 ] && pop_sub="${pop_sub:0:31}…"
+            [ ${#pop_sub} -gt 29 ] && pop_sub="${pop_sub:0:28}…"
+            pop_sub="${pop_sub}  ↗"
 
             if [ -s "$ART_FILE" ]; then
                 sketchybar \
@@ -958,6 +961,47 @@ case "$1" in
             hide_island
         else
             duang_click_close &
+        fi
+        exit 0
+        ;;
+    "focus_source")
+        rm -f "$POPUP_STATE_FILE"
+        sketchybar --set dynamic_island popup.drawing=off
+        duang_click_close &
+
+        bundle=""
+        [ -f "$MEDIA_BUNDLE_FILE" ] && bundle=$(cat "$MEDIA_BUNDLE_FILE" 2>/dev/null || true)
+        if [ -z "$bundle" ]; then
+            bundle=$(media-control get 2>/dev/null | jq -r '.bundleIdentifier // empty' 2>/dev/null || true)
+        fi
+        # Normalize helper bundle IDs (e.g., WebKit -> Safari, Chrome Helper -> Chrome)
+        case "$bundle" in
+            com.apple.WebKit*)         bundle="com.apple.Safari" ;;
+            com.google.Chrome.*)       bundle="com.google.Chrome" ;;
+            com.microsoft.edgemac.*)   bundle="com.microsoft.edgemac" ;;
+            company.thebrowser.*)      bundle="company.thebrowser.Browser" ;;
+        esac
+
+        if [ -n "$bundle" ]; then
+            win_id=""
+            if command -v aerospace >/dev/null 2>&1; then
+                win_id=$(aerospace list-windows --all --format '%{window-id}|%{app-bundle-id}' 2>/dev/null \
+                    | awk -F'|' -v b="$bundle" '
+                        $2 == b { print $1; exit }
+                        tolower($2) == tolower(b) { print $1; exit }
+                    ')
+                if [ -z "$win_id" ]; then
+                    # Fallback prefix match (e.g. helper sub-bundle)
+                    win_id=$(aerospace list-windows --all --format '%{window-id}|%{app-bundle-id}' 2>/dev/null \
+                        | awk -F'|' -v b="$bundle" 'index(tolower(b), tolower($2)) == 1 || index(tolower($2), tolower(b)) == 1 { print $1; exit }')
+                fi
+            fi
+
+            if [ -n "$win_id" ]; then
+                aerospace focus --window-id "$win_id" >/dev/null 2>&1 || open -b "$bundle" >/dev/null 2>&1
+            else
+                open -b "$bundle" >/dev/null 2>&1 || true
+            fi
         fi
         exit 0
         ;;

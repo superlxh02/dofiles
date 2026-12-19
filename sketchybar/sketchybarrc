@@ -374,12 +374,15 @@ ISLAND_POP_ARGS=(
     --set island.pop.art drawing=off icon.drawing=off label.drawing=off
         background.drawing=on background.height=104 background.corner_radius=10
         padding_left=14 padding_right=14
+        click_script="$PLUGIN_DIR/dynamic_island.sh focus_source"
     --add item island.pop.title popup.dynamic_island
     --set island.pop.title drawing=off icon="󰎈" icon.color="$STAR_CYAN" icon.padding_left=14 icon.padding_right=8
         label="正在播放" label.font="$FONT_LABEL:Semibold:13.5" label.color="$PEARL_WHITE" label.padding_right=14 background.height=30
+        click_script="$PLUGIN_DIR/dynamic_island.sh focus_source"
     --add item island.pop.artist popup.dynamic_island
     --set island.pop.artist drawing=off icon="󰠃" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8
         label="媒体来源" label.font="$FONT_LABEL:Regular:12.5" label.color="$MUTED_SLATE" label.padding_right=14 background.height=26
+        click_script="$PLUGIN_DIR/dynamic_island.sh focus_source"
     --add item island.pop.prev popup.dynamic_island
     --set island.pop.prev drawing=off icon="󰒮" icon.color="$ICE_BLUE" icon.padding_left=14 icon.padding_right=8
         label="上一曲 / 后退" label.padding_right=14 background.height=28

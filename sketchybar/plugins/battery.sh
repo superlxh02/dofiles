@@ -83,27 +83,21 @@ update_popup() {
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query battery | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set battery popup.drawing=off
-        else
-            close_other_popups "battery"
-            update_popup
-            sketchybar --animate sin 12 --set battery popup.drawing=on
+        if toggle_popup_fast "battery"; then
+            update_popup &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set ctrl_island \
+        sketchybar --animate sin 8 --set ctrl_island \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set ctrl_island \
+        sketchybar --animate sin 10 --set ctrl_island \
             background.color="$ISLAND_BG" \
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set battery popup.drawing=off
         ;;
     *)
         update_bar

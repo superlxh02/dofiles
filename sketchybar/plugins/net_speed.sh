@@ -111,27 +111,21 @@ update_popup() {
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query wifi | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set wifi popup.drawing=off
-        else
-            close_other_popups "wifi"
-            update_popup
-            sketchybar --animate sin 12 --set wifi popup.drawing=on
+        if toggle_popup_fast "wifi"; then
+            update_popup &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set net_island \
+        sketchybar --animate sin 8 --set net_island \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set net_island \
+        sketchybar --animate sin 10 --set net_island \
             background.color="$ISLAND_BG" \
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set wifi popup.drawing=off
         ;;
     *)
         update_bar

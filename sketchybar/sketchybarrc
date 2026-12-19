@@ -102,22 +102,22 @@ sketchybar \
     --set menu.center \
         icon="󰘖" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="焦点窗口居中循环 (Alt+Ctrl+C)" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set deepseek_logo popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set deepseek_logo popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
     --add item menu.reload_bar popup.deepseek_logo \
     --set menu.reload_bar \
         icon="󰑐" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
         label="重载 SketchyBar" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set deepseek_logo popup.drawing=off; sketchybar --reload" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set deepseek_logo popup.drawing=off; sketchybar --reload" \
     --add item menu.reload_wm popup.deepseek_logo \
     --set menu.reload_wm \
         icon="󰜉" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
         label="重载 AeroSpace" label.padding_right=14 background.height=30 \
-        click_script="aerospace reload-config; sketchybar --set deepseek_logo popup.drawing=off; sketchybar --trigger aerospace_workspace_change" \
+        click_script="rm -f /tmp/sketchybar_open_popup; aerospace reload-config; sketchybar --set deepseek_logo popup.drawing=off; sketchybar --trigger aerospace_workspace_change" \
     --add item menu.lock popup.deepseek_logo \
     --set menu.lock \
         icon="󰌾" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
         label="立即锁屏" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set deepseek_logo popup.drawing=off; pmset displaysleepnow"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set deepseek_logo popup.drawing=off; pmset displaysleepnow"
 
 # Subtle divider inside Island 1
 sketchybar --add item logo_sep left \
@@ -208,23 +208,23 @@ sketchybar \
     --add item win.center popup.front_app \
     --set win.center icon="󰘖" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
         label="居中循环 中/小/大  (Alt+Ctrl+C)" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set front_app popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace layout floating; $HOME/.config/aerospace/center-window cycle 48" \
     --add item win.tile popup.front_app \
     --set win.tile icon="󰕰" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="恢复平铺布局  (Alt+Shift+C)" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set front_app popup.drawing=off; aerospace layout tiling" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace layout tiling" \
     --add item win.full popup.front_app \
     --set win.full icon="󰊓" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
         label="切换全屏  (Alt+Ctrl+F)" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set front_app popup.drawing=off; aerospace fullscreen" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace fullscreen" \
     --add item win.nextmon popup.front_app \
     --set win.nextmon icon="󰹑" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
         label="移至下一显示器" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set front_app popup.drawing=off; aerospace move-node-to-monitor --wrap-around next; aerospace focus-monitor --wrap-around next" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace move-node-to-monitor --wrap-around next; aerospace focus-monitor --wrap-around next" \
     --add item win.balance popup.front_app \
     --set win.balance icon="󰃚" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
         label="均衡当前工作区窗口大小" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set front_app popup.drawing=off; aerospace balance-sizes"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set front_app popup.drawing=off; aerospace balance-sizes"
 
 sketchybar --add item left_gap2 left \
     --set left_gap2 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
@@ -552,11 +552,11 @@ sketchybar \
     --add item orb.pop.open popup.tray.orbstack \
     --set orb.pop.open icon="󰏌" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="打开 OrbStack" label.padding_right=14 background.height=28 \
-        click_script="sketchybar --set tray.orbstack popup.drawing=off; open -a OrbStack" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.orbstack popup.drawing=off; open -a OrbStack" \
     --add item orb.pop.quit popup.tray.orbstack \
     --set orb.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
         label="退出 OrbStack" label.padding_right=14 background.height=28 \
-        click_script="sketchybar --set tray.orbstack popup.drawing=off; osascript -e 'quit app \"OrbStack\"'"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.orbstack popup.drawing=off; osascript -e 'quit app \"OrbStack\"'"
 
 sketchybar --add item tray.aerospace right \
     --set tray.aerospace \
@@ -597,15 +597,15 @@ AERO_POP_ARGS+=(
     --add item aero.pop.reload popup.tray.aerospace
     --set aero.pop.reload icon="󰜉" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8
         label="重载 AeroSpace 配置" label.padding_right=14 background.height=28
-        click_script="sketchybar --set tray.aerospace popup.drawing=off; aerospace reload-config; sketchybar --trigger aerospace_workspace_change"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; aerospace reload-config; sketchybar --trigger aerospace_workspace_change"
     --add item aero.pop.balance popup.tray.aerospace
     --set aero.pop.balance icon="󰃚" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8
         label="均衡当前工作区窗口" label.padding_right=14 background.height=28
-        click_script="sketchybar --set tray.aerospace popup.drawing=off; aerospace balance-sizes"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; aerospace balance-sizes"
     --add item aero.pop.quit popup.tray.aerospace
     --set aero.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8
         label="退出 AeroSpace" label.padding_right=14 background.height=28
-        click_script="sketchybar --set tray.aerospace popup.drawing=off; osascript -e 'quit app \"AeroSpace\"'"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; osascript -e 'quit app \"AeroSpace\"'"
 )
 sketchybar "${AERO_POP_ARGS[@]}"
 
@@ -629,15 +629,15 @@ sketchybar \
     --add item wechat.pop.open popup.tray.wechat \
     --set wechat.pop.open icon=":wechat:" icon.font="$FONT_APP:Regular:15.0" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
         label="打开 / 切换到微信" label.padding_right=14 background.height=30 \
-        click_script="sketchybar --set tray.wechat popup.drawing=off; open -a WeChat" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.wechat popup.drawing=off; open -a WeChat" \
     --add item wechat.pop.hide popup.tray.wechat \
     --set wechat.pop.hide icon="󰛀" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
         label="隐藏微信窗口" label.padding_right=14 background.height=28 \
-        click_script="sketchybar --set tray.wechat popup.drawing=off; osascript -e 'tell application \"System Events\" to set visible of process \"WeChat\" to false'" \
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.wechat popup.drawing=off; osascript -e 'tell application \"System Events\" to set visible of process \"WeChat\" to false'" \
     --add item wechat.pop.quit popup.tray.wechat \
     --set wechat.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
         label="退出微信" label.padding_right=14 background.height=28 \
-        click_script="sketchybar --set tray.wechat popup.drawing=off; osascript -e 'quit app \"WeChat\"'"
+        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.wechat popup.drawing=off; osascript -e 'quit app \"WeChat\"'"
 
 sketchybar --add item tray.clash right \
     --set tray.clash \
@@ -862,6 +862,7 @@ sketchybar --add bracket perf_island cpu.graph cpu_pct memory \
 # =============================================================================
 # 10. Start Native Menu Bar Hover Guard & Initial Sync
 # =============================================================================
+rm -f /tmp/sketchybar_open_popup
 pkill -f "/.config/sketchybar/menubar-guard" 2>/dev/null || true
 nohup "$CONFIG_DIR/menubar-guard" </dev/null >/dev/null 2>&1 &
 

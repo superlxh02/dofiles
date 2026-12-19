@@ -204,7 +204,7 @@ refresh_aerospace_popup() {
                     icon.color="$STAR_CYAN"
                     label="$label_txt"
                     label.color="$PEARL_WHITE"
-                    click_script="sketchybar --set tray.aerospace popup.drawing=off; aerospace workspace '$sid'"
+                    click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; aerospace workspace '$sid'"
                 )
             else
                 args+=(
@@ -214,7 +214,7 @@ refresh_aerospace_popup() {
                     icon.color="$MUTED_SLATE"
                     label="$label_txt"
                     label.color="$SOFT_WHITE"
-                    click_script="sketchybar --set tray.aerospace popup.drawing=off; aerospace workspace '$sid'"
+                    click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; aerospace workspace '$sid'"
                 )
             fi
             idx=$((idx + 1))
@@ -231,16 +231,12 @@ refresh_aerospace_popup() {
 
 toggle_popup() {
     local item="$1"
-    local state
-    state=$(sketchybar --query "$item" | jq -r '.popup.drawing')
-    if [ "$state" = "on" ]; then
-        sketchybar --animate sin 10 --set "$item" popup.drawing=off
-    else
-        close_other_popups "$item"
-        [ "$item" = "tray.clash" ] && refresh_clash_popup
-        [ "$item" = "tray.aerospace" ] && refresh_aerospace_popup
-        [ "$item" = "tray.orbstack" ] && refresh_orb_popup
-        sketchybar --animate sin 12 --set "$item" popup.drawing=on
+    if toggle_popup_fast "$item"; then
+        case "$item" in
+            "tray.clash")     refresh_clash_popup & ;;
+            "tray.aerospace") refresh_aerospace_popup & ;;
+            "tray.orbstack")  refresh_orb_popup & ;;
+        esac
     fi
 }
 
@@ -255,6 +251,7 @@ case "$1" in
         exit 0
         ;;
     "clash_open")
+        rm -f "$POPUP_STATE_FILE"
         sketchybar --set tray.clash popup.drawing=off
         if pgrep -x "ClashX Pro" >/dev/null 2>&1; then
             open -a "ClashX Pro"
@@ -309,11 +306,6 @@ case "$SENDER" in
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 \
-            --set tray.clash popup.drawing=off \
-            --set tray.wechat popup.drawing=off \
-            --set tray.aerospace popup.drawing=off \
-            --set tray.orbstack popup.drawing=off
         ;;
     *)
         update_tray

@@ -15,8 +15,61 @@ import Foundation
 
 let mouseClampMargin: CGFloat = 4.0
 let externalBarCeiling: CGFloat = 48.0 // Matches AeroSpace main-display outer.top=48 (crisp 6px below 32px islands)
+let popupStatePath = "/tmp/sketchybar_open_popup"
+let sketchybarBin = "/opt/homebrew/bin/sketchybar"
+let allPopups = [
+    "deepseek_logo", "front_app", "weather", "dynamic_island",
+    "cpu_pct", "wifi", "tray.clash", "tray.wechat",
+    "tray.aerospace", "tray.orbstack", "bluetooth", "volume",
+    "battery", "clock"
+]
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
+
+func isPointInsideSketchyBar(_ pt: CGPoint) -> Bool {
+    guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        return false
+    }
+    for win in list {
+        guard let owner = win[kCGWindowOwnerName as String] as? String,
+              owner.caseInsensitiveCompare("sketchybar") == .orderedSame,
+              let boundsDict = win[kCGWindowBounds as String] as? [String: Any],
+              let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+            continue
+        }
+        // Ignore tiny 1x1 hidden helper windows
+        if rect.width <= 2 || rect.height <= 2 { continue }
+        if rect.insetBy(dx: -4, dy: -4).contains(pt) {
+            return true
+        }
+    }
+    return false
+}
+
+func dismissOpenPopupIfOutside(_ clickPt: CGPoint) {
+    guard FileManager.default.fileExists(atPath: popupStatePath) else { return }
+    if isPointInsideSketchyBar(clickPt) { return }
+
+    // Click was outside both the bar and the open popup -> dismiss instantly like native macOS menu bar!
+    let openItem = (try? String(contentsOfFile: popupStatePath, encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    try? FileManager.default.removeItem(atPath: popupStatePath)
+
+    var args: [String] = []
+    if !openItem.isEmpty && allPopups.contains(openItem) {
+        args = ["--set", openItem, "popup.drawing=off"]
+    } else {
+        for p in allPopups {
+            args.append(contentsOf: ["--set", p, "popup.drawing=off"])
+        }
+    }
+
+    let task = Process()
+    task.launchPath = sketchybarBin
+    task.arguments = args
+    task.standardOutput = Pipe()
+    task.standardError = Pipe()
+    try? task.run()
+}
 
 // Eliminate macOS's default 250ms input suppression after CGWarpMouseCursorPosition
 if let src = CGEventSource(stateID: .combinedSessionState) {
@@ -123,6 +176,8 @@ func clampFocusedWindowBelowBar() {
 }
 
 let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue)
+    | (1 << CGEventType.leftMouseDown.rawValue)
+    | (1 << CGEventType.rightMouseDown.rawValue)
     | (1 << CGEventType.leftMouseDragged.rawValue)
     | (1 << CGEventType.rightMouseDragged.rawValue)
     | (1 << CGEventType.otherMouseDragged.rawValue)
@@ -132,6 +187,17 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         if let t = globalTap {
             CGEvent.tapEnable(tap: t, enable: true)
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
+    // Native macOS menu-bar UX: clicking anywhere outside SketchyBar instantly dismisses any open popup
+    if type == .leftMouseDown || type == .rightMouseDown {
+        if FileManager.default.fileExists(atPath: popupStatePath) {
+            let pt = event.location
+            DispatchQueue.main.async {
+                dismissOpenPopupIfOutside(pt)
+            }
         }
         return Unmanaged.passUnretained(event)
     }

@@ -6,26 +6,19 @@ source "$CONFIG_DIR/plugins/icon_map.sh"
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query front_app | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set front_app popup.drawing=off
-        else
-            close_other_popups "front_app"
-            sketchybar --animate sin 12 --set front_app popup.drawing=on
-        fi
+        toggle_popup_fast "front_app" >/dev/null || true
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set front_app \
+        sketchybar --animate sin 8 --set front_app \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set front_app \
+        sketchybar --animate sin 10 --set front_app \
             background.color="$ISLAND_SUB_BG" \
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set front_app popup.drawing=off
         ;;
     *)
         APP_NAME="$INFO"

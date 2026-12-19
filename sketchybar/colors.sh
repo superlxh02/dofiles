@@ -48,11 +48,15 @@ export FONT_LABEL="PingFang SC"
 export FONT_NUM="JetBrainsMono Nerd Font"
 export FONT_APP="sketchybar-app-font"
 
-# Helper: close all popups except optional $1
+# Instant Native-Feel Popup State & Helpers
+export POPUP_STATE_FILE="/tmp/sketchybar_open_popup"
+export ALL_POPUPS=(deepseek_logo front_app weather dynamic_island cpu_pct wifi tray.clash tray.wechat tray.aerospace tray.orbstack bluetooth volume battery clock)
+
+# Helper: close all popups except optional $1 (instant, zero animation lag)
 close_other_popups() {
     local keep="$1"
     local args=()
-    for p in deepseek_logo front_app weather dynamic_island cpu_pct wifi tray.clash tray.wechat tray.aerospace tray.orbstack bluetooth volume battery clock; do
+    for p in "${ALL_POPUPS[@]}"; do
         if [ "$p" != "$keep" ]; then
             args+=(--set "$p" popup.drawing=off)
         fi
@@ -60,4 +64,41 @@ close_other_popups() {
     if [ ${#args[@]} -gt 0 ]; then
         sketchybar "${args[@]}"
     fi
+}
+
+close_all_popups() {
+    rm -f "$POPUP_STATE_FILE"
+    local args=()
+    for p in "${ALL_POPUPS[@]}"; do
+        args+=(--set "$p" popup.drawing=off)
+    done
+    sketchybar "${args[@]}"
+}
+
+# Zero-lag popup toggle:
+#   - Click same icon while open -> closes immediately (returns 1)
+#   - Click while closed         -> closes any other open popup & opens immediately in 1 call (returns 0)
+toggle_popup_fast() {
+    local item="$1"
+    local cur=""
+    [ -f "$POPUP_STATE_FILE" ] && cur=$(cat "$POPUP_STATE_FILE" 2>/dev/null || true)
+
+    if [ "$cur" = "$item" ]; then
+        rm -f "$POPUP_STATE_FILE"
+        sketchybar --set "$item" popup.drawing=off
+        return 1
+    fi
+
+    local args=()
+    if [ -n "$cur" ] && [ "$cur" != "$item" ]; then
+        args+=(--set "$cur" popup.drawing=off)
+    else
+        for p in "${ALL_POPUPS[@]}"; do
+            [ "$p" != "$item" ] && args+=(--set "$p" popup.drawing=off)
+        done
+    fi
+    args+=(--set "$item" popup.drawing=on)
+    printf '%s' "$item" > "$POPUP_STATE_FILE"
+    sketchybar "${args[@]}"
+    return 0
 }

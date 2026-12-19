@@ -59,28 +59,22 @@ fi
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query deepseek_logo | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set deepseek_logo popup.drawing=off
-        else
-            close_other_popups "deepseek_logo"
-            refresh_menu
-            sketchybar --animate sin 12 --set deepseek_logo popup.drawing=on
+        if toggle_popup_fast "deepseek_logo"; then
+            refresh_menu &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set left_island \
+        sketchybar --animate sin 8 --set left_island \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER" \
             --set deepseek_logo icon.color="$PEARL_WHITE"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set left_island \
+        sketchybar --animate sin 10 --set left_island \
             background.color="$ISLAND_BG" \
             background.border_color="$ISLAND_BORDER" \
             --set deepseek_logo icon.color="$STAR_CYAN"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set deepseek_logo popup.drawing=off
         ;;
 esac

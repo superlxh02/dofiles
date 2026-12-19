@@ -123,29 +123,21 @@ case "$SENDER" in
         render_volume "$NEW_VOL"
         ;;
     "mouse.clicked")
-        STATE=$(sketchybar --query volume | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set volume popup.drawing=off
-        else
-            close_other_popups "volume"
-            get_vol_info
-            render_volume "$DISPLAY_VOL"
-            populate_devices
-            sketchybar --animate sin 12 --set volume popup.drawing=on
+        if toggle_popup_fast "volume"; then
+            (get_vol_info; render_volume "$DISPLAY_VOL"; populate_devices) &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set ctrl_island \
+        sketchybar --animate sin 8 --set ctrl_island \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set ctrl_island \
+        sketchybar --animate sin 10 --set ctrl_island \
             background.color="$ISLAND_BG" \
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set volume popup.drawing=off
         ;;
     *)
         get_vol_info

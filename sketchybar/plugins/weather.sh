@@ -90,27 +90,21 @@ fi
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query weather | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set weather popup.drawing=off
-        else
-            close_other_popups "weather"
-            render_weather
-            sketchybar --animate sin 12 --set weather popup.drawing=on
+        if toggle_popup_fast "weather"; then
+            render_weather &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set weather \
+        sketchybar --animate sin 8 --set weather \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set weather \
+        sketchybar --animate sin 10 --set weather \
             background.color="$ISLAND_SUB_BG" \
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set weather popup.drawing=off
         ;;
     *)
         fetch_weather ""

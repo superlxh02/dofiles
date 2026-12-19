@@ -69,32 +69,26 @@ update_popup() {
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query cpu_pct | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set cpu_pct popup.drawing=off
-        else
-            close_other_popups "cpu_pct"
-            update_popup
-            sketchybar --animate sin 12 --set cpu_pct popup.drawing=on
+        if toggle_popup_fast "cpu_pct"; then
+            update_popup &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set perf_island \
+        sketchybar --animate sin 8 --set perf_island \
             background.color="$ISLAND_HOVER_BG" \
             background.border_color="$ISLAND_HOVER_BORDER"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set perf_island \
+        sketchybar --animate sin 10 --set perf_island \
             background.color="$ISLAND_BG" \
             background.border_color="$ISLAND_BORDER"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set cpu_pct popup.drawing=off
         ;;
     *)
         update_bar
-        # Also live-refresh popup if currently open
-        if [ "$(sketchybar --query cpu_pct | jq -r '.popup.drawing')" = "on" ]; then
+        # Also live-refresh popup if currently open (fast file check, zero jq!)
+        if [ -f "$POPUP_STATE_FILE" ] && [ "$(cat "$POPUP_STATE_FILE" 2>/dev/null)" = "cpu_pct" ]; then
             update_popup
         fi
         ;;

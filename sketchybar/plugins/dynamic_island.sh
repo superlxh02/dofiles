@@ -403,13 +403,10 @@ case "$SENDER" in
         update_media 1
         ;;
     "mouse.clicked")
-        STATE=$(sketchybar --query dynamic_island | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set dynamic_island popup.drawing=off
-        else
-            close_other_popups "dynamic_island"
+        if toggle_popup_fast "dynamic_island"; then
             duang_hover_in
-            sketchybar --animate sin 12 --set dynamic_island popup.drawing=on
+        else
+            duang_hover_out
         fi
         ;;
     "mouse.entered")
@@ -419,8 +416,6 @@ case "$SENDER" in
         duang_hover_out
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set dynamic_island popup.drawing=off
-        duang_hover_out
         ;;
     *)
         update_media 0

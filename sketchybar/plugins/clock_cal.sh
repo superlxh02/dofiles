@@ -70,29 +70,23 @@ for w in weeks:
 
 case "$SENDER" in
     "mouse.clicked")
-        STATE=$(sketchybar --query clock | jq -r '.popup.drawing')
-        if [ "$STATE" = "on" ]; then
-            sketchybar --animate sin 10 --set clock popup.drawing=off
-        else
-            close_other_popups "clock"
-            update_calendar_popup
-            sketchybar --animate sin 12 --set clock popup.drawing=on
+        if toggle_popup_fast "clock"; then
+            update_calendar_popup &
         fi
         ;;
     "mouse.entered")
-        sketchybar --animate sin 10 --set clock \
+        sketchybar --animate sin 8 --set clock \
             background.color="$CLOCK_HOVER_BG" \
             background.border_color="$ACTIVE_BORDER" \
             icon.color="$PEARL_WHITE"
         ;;
     "mouse.exited")
-        sketchybar --animate sin 12 --set clock \
+        sketchybar --animate sin 10 --set clock \
             background.color="$CLOCK_BG" \
             background.border_color="$CLOCK_BORDER" \
             icon.color="$STAR_CYAN"
         ;;
     "mouse.exited.global")
-        sketchybar --animate sin 10 --set clock popup.drawing=off
         ;;
     *)
         update_bar

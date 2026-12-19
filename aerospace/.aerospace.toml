@@ -75,9 +75,10 @@ inner.horizontal = 15
 inner.vertical = 15
 outer.left = 15
 outer.bottom = 15
-# Built-in Retina Display has a 32pt native notch safe area (SketchyBar height=34 sits cleanly at top),
-# while external monitors have topInset=0 (SketchyBar height=44 + y_offset=4 = 48), so 48 + 14 = 62 gives a crisp 14px gap.
-outer.top = [{ monitor.'built-in' = 14 }, 62]
+# Built-in Retina Display already reserves the 32pt notch safe area (10px breathing gap);
+# External main display hosts SketchyBar (visible 32px islands end at y=42, bar ends at y=48 -> crisp ~6px gap);
+# Secondary external displays have no SketchyBar, so they use a symmetric 15px outer gap.
+outer.top = [{ monitor.'built-in' = 10 }, { monitor.main = 48 }, 15]
 outer.right = 15
 
 # 'main' binding mode declaration

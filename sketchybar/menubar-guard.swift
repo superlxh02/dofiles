@@ -14,7 +14,7 @@ import Foundation
 // 2. Keeps floating windows below SketchyBar on the primary display only.
 
 let mouseClampMargin: CGFloat = 4.0
-let externalBarCeiling: CGFloat = 50.0 // 44px bar + 4px y_offset + 2px breathing room
+let externalBarCeiling: CGFloat = 48.0 // Matches AeroSpace main-display outer.top=48 (crisp 6px below 32px islands)
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
 

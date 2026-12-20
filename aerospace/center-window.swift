@@ -103,53 +103,6 @@ func getFocusedAeroWindow() -> LayoutWindow? {
     snapshot(focused: true)?.first
 }
 
-func getPoint(_ elem: AXUIElement, _ attr: String) -> CGPoint? {
-    var ref: AnyObject?
-    guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success,
-          let val = ref else { return nil }
-    var pt = CGPoint.zero
-    return AXValueGetValue(val as! AXValue, .cgPoint, &pt) ? pt : nil
-}
-
-func getSize(_ elem: AXUIElement, _ attr: String) -> CGSize? {
-    var ref: AnyObject?
-    guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success,
-          let val = ref else { return nil }
-    var sz = CGSize.zero
-    return AXValueGetValue(val as! AXValue, .cgSize, &sz) ? sz : nil
-}
-
-func setPoint(_ elem: AXUIElement, _ pt: CGPoint) {
-    var p = pt
-    if let val = AXValueCreate(.cgPoint, &p) {
-        AXUIElementSetAttributeValue(elem, kAXPositionAttribute as CFString, val)
-    }
-}
-
-func setSize(_ elem: AXUIElement, _ sz: CGSize) {
-    var s = sz
-    if let val = AXValueCreate(.cgSize, &s) {
-        AXUIElementSetAttributeValue(elem, kAXSizeAttribute as CFString, val)
-    }
-}
-
-// Match exact AeroSpace window IDs even if several windows have the same title.
-@_silgen_name("_AXUIElementGetWindow")
-func axWindowID(_ window: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
-
-func findAXWindow(pid: Int32, id: String) -> AXUIElement? {
-    let app = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(app, 0.15)
-    var list: AnyObject?
-    guard let target = UInt32(id),
-          AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &list) == .success,
-          let windows = list as? [AXUIElement] else { return nil }
-    return windows.first { window in
-        var number: CGWindowID = 0
-        return axWindowID(window, &number) == .success && number == target
-    }
-}
-
 func screenMetricsForPoint(_ pt: CGPoint, externalBarHeight: CGFloat) -> (left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) {
     var displayCount: UInt32 = 0
     CGGetActiveDisplayList(0, nil, &displayCount)
@@ -185,7 +138,8 @@ func screenMetricsForPoint(_ pt: CGPoint, externalBarHeight: CGFloat) -> (left: 
     )
 }
 
-func applyCenteredPreset(_ window: AXUIElement, wRatio: CGFloat, hRatio: CGFloat, externalBarHeight: CGFloat) {
+func applyCenteredPreset(_ window: AXUIElement, member: Member, wRatio: CGFloat, hRatio: CGFloat,
+                         externalBarHeight: CGFloat, animate: Bool = false, arriving: Bool = false) {
     let curPos = getPoint(window, kAXPositionAttribute) ?? CGPoint.zero
     let curSize = getSize(window, kAXSizeAttribute) ?? CGSize(width: 800, height: 600)
     let center = CGPoint(x: curPos.x + curSize.width / 2.0, y: curPos.y + curSize.height / 2.0)
@@ -196,42 +150,35 @@ func applyCenteredPreset(_ window: AXUIElement, wRatio: CGFloat, hRatio: CGFloat
     let targetX = round(m.left + (m.width - targetW) / 2.0)
     let targetY = round(m.top + (m.height - targetH) / 2.0)
 
-    setPoint(window, CGPoint(x: targetX, y: targetY))
-    setSize(window, CGSize(width: targetW, height: targetH))
+    let from = CGRect(origin: curPos, size: curSize)
+    let to = CGRect(x: targetX, y: targetY, width: targetW, height: targetH)
+    let motion = animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    let start = motion && arriving ? entrance(window, from: from, to: to) : from
+    if start == to { return }
+    let move = TileMove(member: member, window: window, from: start, to: to)
+    if motion && move.changed {
+        AXUIElementSetMessagingTimeout(window, 0.035)
+        guard animateMoves([move]) else { return }
+    } else {
+        move.apply(1)
+    }
 
-    if let actualSize = getSize(window, kAXSizeAttribute) {
+    if let actualSize = getSize(window, kAXSizeAttribute), actualSize != to.size {
         let adjX = round(m.left + (m.width - actualSize.width) / 2.0)
         let adjY = round(m.top + (m.height - actualSize.height) / 2.0)
         setPoint(window, CGPoint(x: adjX, y: adjY))
     }
 }
 
-// Remember arrival order independently of AeroSpace's changing tree traversal order.
-// A window brought from another workspace is a new arrival here, even with an older ID.
-struct Member: Codable, Equatable {
-    let id: String
-    let pid: Int32
-}
-
-struct LayoutWindow {
-    let member: Member
-    let workspace: String
-    let floating: Bool
-    let visible: Bool
-    let fullscreen: Bool
-}
-
-let orderPath = FileManager.default.temporaryDirectory.appendingPathComponent("aerospace-layout-order.json")
-
 func snapshot(focused: Bool = false) -> [LayoutWindow]? {
-    let format = "%{window-id}|%{app-pid}|%{workspace}|%{window-layout}|%{workspace-is-visible}|%{window-is-fullscreen}"
+    let format = "%{window-id}|%{app-pid}|%{workspace}|%{window-layout}|%{workspace-is-visible}|%{window-is-fullscreen}|%{monitor-appkit-nsscreen-screens-id}"
     guard let output = runCommand(["list-windows", focused ? "--focused" : "--all", "--format", format]) else { return nil }
     return output.split(separator: "\n").compactMap { line in
         let parts = line.split(separator: "|", omittingEmptySubsequences: false)
-        guard parts.count == 6, UInt32(parts[0]) != nil, let pid = Int32(parts[1]) else { return nil }
+        guard parts.count == 7, UInt32(parts[0]) != nil, let pid = Int32(parts[1]) else { return nil }
         return LayoutWindow(member: Member(id: String(parts[0]), pid: pid), workspace: String(parts[2]),
                             floating: parts[3] == "floating", visible: parts[4] == "true",
-                            fullscreen: parts[5] == "true")
+                            screenIndex: (Int(parts[6]) ?? 0) - 1, fullscreen: parts[5] == "true")
     }
 }
 
@@ -284,10 +231,7 @@ func arrange(_ ws: String, ordered: [Member], keepGrid: Bool, windows: [LayoutWi
 // repair a visible, full-width tile that is still too short after switching.
 // Read the actual frame first so the normal case requires no AX calls.
 func repairShortTile(_ member: Member, workspace: String) {
-    guard let id = UInt32(member.id),
-          let info = (CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String: Any]])?.first,
-          let bounds = info[kCGWindowBounds as String] as? NSDictionary,
-          let frame = CGRect(dictionaryRepresentation: bounds) else { return }
+    guard let frame = visibleFrame(member) else { return }
     var display = CGDirectDisplayID()
     var count: UInt32 = 0
     guard CGGetDisplaysWithPoint(CGPoint(x: frame.midX, y: frame.midY), 1, &display, &count) == .success,
@@ -307,11 +251,6 @@ func repairShortTile(_ member: Member, workspace: String) {
     setSize(window, CGSize(width: frame.width, height: height))
 }
 
-func loadOrder() -> [String: [Member]] {
-    guard let data = try? Data(contentsOf: orderPath) else { return [:] }
-    return (try? JSONDecoder().decode([String: [Member]].self, from: data)) ?? [:]
-}
-
 // Callbacks for a group of windows can start out of order. Publish each ID
 // before acquiring the lock so one snapshot can admit the whole group.
 func admissionFile(_ id: String) -> URL {
@@ -327,6 +266,10 @@ func reflow(startup: Bool = false, restoring: String? = nil, admitting: String? 
         return
     }
     guard let all = snapshot() else { return }
+    if let restoring, !all.contains(where: { $0.workspace == restoring }),
+       let port = CFMessagePortCreateRemote(nil, "local.dofiles.layout-events.\(getuid())" as CFString) {
+        CFMessagePortSendRequest(port, 2, Data(restoring.utf8) as CFData, 0, 0, nil, nil)
+    }
     var state = saved.filter { id, entry in
         all.contains { $0.member.id == id && $0.member.pid == entry.pid && $0.floating }
     }
@@ -351,6 +294,7 @@ func reflow(startup: Bool = false, restoring: String? = nil, admitting: String? 
         guard let entry = state[window.member.id] else { return false }
         return entry.origin == .tile || entry.origin == .overflow || entry.origin == .pending
     }
+    var animateCenter = Set<String>()
     var toCenter = Set<String>()
     var raise = Set<String>()
     if let restoring { toCenter.insert(restoring) }
@@ -367,6 +311,12 @@ func reflow(startup: Bool = false, restoring: String? = nil, admitting: String? 
             let manual = ordered.count == 1 && state[ordered[0].id]?.origin == .tile
             if !manual {
                 let keepGrid = !startup && old.count >= 4 && ordered.prefix(4) == old.prefix(4)
+                if !startup && windows[0].visible && ordered != old {
+                    if !keepGrid && !added.isEmpty {
+                        animateLayout(ordered, windows: windows, arriving: added, screenIndex: windows[0].screenIndex)
+                    }
+                    if ordered.count > 4, let last = added.last { animateCenter.insert(last.id) }
+                }
                 guard arrange(ws, ordered: ordered, keepGrid: keepGrid, windows: windows,
                               state: &state) else { continue }
             }
@@ -383,7 +333,8 @@ func reflow(startup: Bool = false, restoring: String? = nil, admitting: String? 
         entry.workspace = win.workspace
         state[member.id] = entry
         if let window = findAXWindow(pid: member.pid, id: member.id) {
-            applyCenteredPreset(window, wRatio: entry.wRatio, hRatio: entry.hRatio, externalBarHeight: barHeight)
+            applyCenteredPreset(window, member: member, wRatio: entry.wRatio, hRatio: entry.hRatio,
+                                externalBarHeight: barHeight, animate: animateCenter.contains(member.id), arriving: true)
             if raise.contains(member.id) && entry.origin == .overflow {
                 AXUIElementPerformAction(window, kAXRaiseAction as CFString)
             }
@@ -399,8 +350,82 @@ func reflow(startup: Bool = false, restoring: String? = nil, admitting: String? 
     }
 }
 
+// IPC carries only transaction, layout, and direction metadata. No pixels.
+// An unavailable or slow helper must not prevent a real AeroSpace command.
+struct Motion {
+    let port: CFMessagePort
+    let data: Data
+
+    static func begin(screen: Int, direction: Int) -> Motion? {
+        let name = "local.dofiles.workspace-motion.\(getuid())" as CFString
+        guard screen > 0, let port = CFMessagePortCreateRemote(nil, name) else { return nil }
+        let request: [String: Any] = [
+            "token": UUID().uuidString, "screen": screen, "direction": direction,
+            "windows": [Int]()
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        let scene = Motion(port: port, data: data)
+        if scene.send(1) { return scene }
+        // A late reply must not leave a stale panel until the watchdog fires.
+        CFMessagePortSendRequest(port, 3, data as CFData, 0, 0, nil, nil)
+        return nil
+    }
+
+    @discardableResult
+    func send(_ action: Int32) -> Bool {
+        var answer: Unmanaged<CFData>?
+        let status = CFMessagePortSendRequest(port, action, data as CFData, 0.01, 0.125,
+                                             CFRunLoopMode.defaultMode.rawValue, &answer)
+        guard let answer else { return false }
+        let bytes = answer.takeRetainedValue() as Data
+        return status == 0 && bytes.first == 1
+    }
+}
+
+func switchWorkspace(_ args: [String]) -> Int32 {
+    guard let verb = args.first else { return 2 }
+    let command: [String]
+    switch verb {
+    case "workspace-back-and-forth" where args.count == 1: command = args
+    case "workspace", "summon-workspace":
+        guard args.count == 2 else { return 2 }
+        command = args
+    case "focus" where args.count == 3 && UInt32(args[1]) != nil:
+        command = ["focus", "--window-id", args[1]]
+    default: return 2
+    }
+    var scene: Motion?
+    let format = "%{workspace}|%{workspace-is-focused}|%{monitor-appkit-nsscreen-screens-id}|%{workspace-is-visible}"
+    if let list = runCommand(["list-workspaces", "--all", "--format", format]) {
+        let rows = list.split(separator: "\n").map { $0.split(separator: "|") }.filter { $0.count == 4 }
+        let current = rows.first { $0[1] == "true" }
+        let dest = args.count > 1 ? args[args.count - 1] : nil
+        let target = dest.flatMap { ws in rows.first { $0[0] == ws } }
+        let screen = verb == "summon-workspace" ? current : target ?? current
+        if target?[1] != "true", target?[3] != "true" || verb == "summon-workspace",
+           let current, let screen, let index = Int(screen[2]) {
+            let direction = dest.map { String(current[0]).localizedStandardCompare($0) == .orderedAscending ? 1 : -1 } ?? 0
+            scene = Motion.begin(screen: index, direction: direction)
+        }
+    }
+    let ok = runCommand(command) != nil
+    scene?.send(ok ? 2 : 3)
+    return ok ? 0 : 1
+}
+
 let args = CommandLine.arguments
 let mode = args.count > 1 ? args[1] : "cycle"
+// kitty still owns the native window here, even when the shell used exit.
+if mode == "kitty-close" || mode == "kitty-open" {
+    guard args.count == 3, UInt32(args[2]) != nil,
+          let port = CFMessagePortCreateRemote(nil, "local.dofiles.layout-events.\(getuid())" as CFString) else { exit(0) }
+    let payload = Data("\(getppid())|\(args[2])".utf8)
+    var reply: Unmanaged<CFData>?
+    CFMessagePortSendRequest(port, mode == "kitty-close" ? 1 : 3, payload as CFData, 0, 0.032, CFRunLoopMode.defaultMode.rawValue, &reply)
+    reply?.release()
+    exit(0)
+}
+if mode == "switch" { exit(switchWorkspace(Array(args.dropFirst(2)))) }
 
 // -----------------------------------------------------------------------------
 // Window callbacks run after routing. Only opportunistic focus refreshes can
@@ -413,11 +438,7 @@ if mode == "focus" {
     guard let eventID, let peers = loadOrder().values.first(where: { group in
         group.count > 1 && group.contains { $0.id == eventID }
     }) else { exit(0) }
-    let missing = peers.contains { peer in
-        guard peer.id != eventID, let id = UInt32(peer.id) else { return false }
-        return CGWindowListCopyWindowInfo(.optionIncludingWindow, id).map { CFArrayGetCount($0) == 0 } ?? true
-    }
-    if !missing { exit(0) }
+    guard peers.contains(where: { $0.id != eventID && visibleFrame($0) == nil }) else { exit(0) }
 }
 var ticket: URL?
 if mode == "admit", let eventID, UInt32(eventID) != nil {
@@ -498,7 +519,8 @@ let chosen: Preset = {
     return presets[0]
 }()
 
-applyCenteredPreset(window, wRatio: chosen.w, hRatio: chosen.h, externalBarHeight: externalBarHeight)
+applyCenteredPreset(window, member: member, wRatio: chosen.w, hRatio: chosen.h,
+                    externalBarHeight: externalBarHeight, animate: true)
 
 state[member.id] = TrackedWindow(pid: member.pid, workspace: info.workspace,
                                  wRatio: Double(chosen.w), hRatio: Double(chosen.h),

@@ -28,7 +28,7 @@ bash scripts/sync.sh push --reload
 
 `push` 会自动完成以下附加步骤：
 * 保留所有 `.sh` 脚本与 `sketchybarrc` 的可执行权限（`0755`）；
-* 使用 `swiftc -O` 重新编译 `~/.config/aerospace/center-window.swift` 与 `~/.config/sketchybar/menubar-guard.swift`。
+* 将共享的 `~/.config/aerospace/window-layout.swift` 分别放在 `center-window.swift` 和 `menubar-guard.swift` 前面，使用 `swiftc -O` 编译两个工具，并运行 `install-motion.sh` 安装 Workspace Motion。
 
 ---
 

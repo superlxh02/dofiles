@@ -28,6 +28,7 @@ readonly FILE_MAP=(
     "fish/functions/y.fish|${HOME}/.config/fish/functions/y.fish|0644"
 
     # Terminal & Multiplexer
+    "kitty/workspace_motion.py|${HOME}/.config/kitty/workspace_motion.py|0644"
     "kitty/kitty.conf|${HOME}/.config/kitty/kitty.conf|0644"
     "kitty/deepseek-abyss.conf|${HOME}/.config/kitty/deepseek-abyss.conf|0644"
     "kitty/current-theme.conf|${HOME}/.config/kitty/current-theme.conf|0644"
@@ -36,7 +37,10 @@ readonly FILE_MAP=(
     # Window Manager & Bar & Launcher
     "aerospace/.aerospace.toml|${HOME}/.aerospace.toml|0644"
     "aerospace/assign-numeric-workspace.sh|${HOME}/.config/aerospace/assign-numeric-workspace.sh|0755"
+    "aerospace/window-layout.swift|${HOME}/.config/aerospace/window-layout.swift|0644"
     "aerospace/center-window.swift|${HOME}/.config/aerospace/center-window.swift|0644"
+    "aerospace/workspace-motion.swift|${HOME}/.config/aerospace/workspace-motion.swift|0644"
+    "aerospace/install-motion.sh|${HOME}/.config/aerospace/install-motion.sh|0755"
     "sketchybar/sketchybarrc|${HOME}/.config/sketchybar/sketchybarrc|0755"
     "sketchybar/install-main-popups.sh|${HOME}/.config/sketchybar/install-main-popups.sh|0755"
     "sketchybar/main-popups.patch|${HOME}/.config/sketchybar/main-popups.patch|0644"
@@ -117,11 +121,15 @@ build_swift_helpers() {
     fi
     if [[ -f "${HOME}/.config/aerospace/center-window.swift" ]]; then
         echo "  编译 AeroSpace 居中工具: center-window"
-        swiftc -O "${HOME}/.config/aerospace/center-window.swift" -o "${HOME}/.config/aerospace/center-window"
+        cat "${HOME}/.config/aerospace/window-layout.swift" "${HOME}/.config/aerospace/center-window.swift" | swiftc -O - -o "${HOME}/.config/aerospace/center-window"
+    fi
+    if [[ -x "${HOME}/.config/aerospace/install-motion.sh" ]]; then
+        echo "  安装 AeroSpace 分屏与切换动画助手"
+        "${HOME}/.config/aerospace/install-motion.sh"
     fi
     if [[ -f "${HOME}/.config/sketchybar/menubar-guard.swift" ]]; then
         echo "  编译 SketchyBar 顶栏守卫: menubar-guard"
-        swiftc -O "${HOME}/.config/sketchybar/menubar-guard.swift" -o "${HOME}/.config/sketchybar/menubar-guard"
+        cat "${HOME}/.config/aerospace/window-layout.swift" "${HOME}/.config/sketchybar/menubar-guard.swift" | swiftc -O - -o "${HOME}/.config/sketchybar/menubar-guard"
     fi
     if [[ -f "${HOME}/.config/sketchybar/app-menu.swift" ]]; then
         echo "  编译 SketchyBar 应用菜单桥接工具: app-menu"

@@ -150,7 +150,7 @@ while IFS= read -r sid; do
             label.padding_left=2
             padding_left=2
             padding_right=2
-            click_script="aerospace workspace '$sid'"
+            click_script="\"$HOME/.config/aerospace/center-window\" switch workspace '$sid' || aerospace workspace '$sid'"
     )
 done < <(aerospace list-workspaces --all 2>/dev/null)
 

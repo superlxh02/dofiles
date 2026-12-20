@@ -61,6 +61,20 @@ bash scripts/sync.sh push --reload
 
 自动平铺规则通过 `center-window admit` 把新窗口直接加入目标布局。微信、QQ、企业微信和 OBS 继续由 AeroSpace 区分主窗口和浮动面板。切回单窗口工作区时，脚本会检查窗口是否因跨屏切换变矮。SketchyBar 负责补查后台关窗和移动。部署时请用 `bash scripts/sync.sh push` 一并编译窗口管理工具。
 
+#### 分屏和工作区动画
+
+- 顶栏助手检测到使用 `admit` 规则的新窗口后，按当前工作区布局提前开始移动和缩放，动画约 155 毫秒。已有的平铺窗口由 AeroSpace 一次调整到位。第五个窗口和三档居中也直接移动真实窗口。
+- kitty 以 840 × 500 打开新窗口。其他应用如果恢复了上次的铺满尺寸，顶栏助手会在收到窗口创建事件后尽早缩小它。应用可能在 macOS 发出事件前就画出第一帧。
+- 按 `⌘W`、`⌘Q` 或单击标准红色关闭按钮时，助手会为受管理窗口准备约 240 毫秒的缩小淡出。快捷键等待助手回复的上限为 14 毫秒。只关标签页、取消关闭或弹出保存提示时，窗口还在就不会播放。
+- 在前台 kitty 中输入 `exit` 关闭窗口的最后一个终端时，`workspace_motion.py` 会通过独立进程通知助手，最多等待 35 毫秒。它只传递进程和窗口编号，不读取终端内容。强制结束进程等无法提前通知的情况可能跳过淡出。
+- 工作区变空时，助手会尽量把焦点留在当前桌面，避免 macOS 激活其他工作区的应用。Finder 没有打开窗口时由它接收焦点，否则由顶栏助手接收。
+- 切换工作区时，新旧桌面用约 180 毫秒左右滑动，顶栏保持固定。支持工作区快捷键、`Option + Tab`、顶栏和托盘菜单。直接运行 `aerospace workspace` 仍会立即切换。
+- 点击 Dock 中已在其他工作区打开的应用时，按下图标准备画面，松开后确认目标并滑动。应用已有可见窗口、拖动图标或长按打开菜单时跳过滑动。
+
+`bash scripts/sync.sh push --reload` 会安装 `~/Applications/Workspace Motion.app`。首次使用时，请在 macOS「系统设置 → 隐私与安全性 → 屏幕与系统音频录制」中允许 Workspace Motion，按系统提示重新打开助手。若列表中没有它，可用「+」添加该应用。重新编译后，macOS 可能要求再次授权。
+
+助手在准备工作区滑动和关窗淡出时取用画面。关窗时只取对应的屏幕区域，若窗口仍在，快捷键关窗等待约 120 毫秒，点击关闭和退出应用等待约 280 毫秒，之后丢弃画面。画面只保留在本机内存中，不保存、不上传，也不采集音频。未授权时，开窗动画仍可通过辅助功能运行。开启系统「减弱动态效果」可跳过动画。如果重新编译后开关已打开但助手仍没有权限，可在设置中移除旧条目，再添加上述应用。
+
 #### 右侧 MacBook 内屏与外接主屏
 
 在这套三屏排列下，内屏与主屏底部对齐时，AeroSpace 把后台窗口移到主屏右下角，哔哩哔哩窗口随之缩到内屏的可用高度。将右侧内屏上移 32 点，切回工作区时窗口就能保持主屏高度。鼠标跨屏时的相对高度也会改变 32 点。
@@ -115,10 +129,10 @@ swift aerospace/align-displays.swift reset   # 恢复底部对齐
 |---|---|
 | `zsh/.zshrc` | `~/.zshrc` |
 | `fish/config.fish`、`fish_plugins`、`conf.d/`、`functions/` | `~/.config/fish/` 对应路径 |
-| `kitty/kitty.conf`、`deepseek-abyss.conf`、`current-theme.conf` | `~/.config/kitty/` |
+| `kitty/kitty.conf`、`workspace_motion.py`、`deepseek-abyss.conf`、`current-theme.conf` | `~/.config/kitty/` |
 | `tmux/.tmux.conf` | `~/.tmux.conf` |
 | `aerospace/.aerospace.toml` | `~/.aerospace.toml` |
-| `aerospace/assign-numeric-workspace.sh`、`center-window.swift` | `~/.config/aerospace/`（自动编译 `center-window`） |
+| `aerospace/assign-numeric-workspace.sh`、`window-layout.swift`、`center-window.swift`、`workspace-motion.swift`、`install-motion.sh` | `~/.config/aerospace/`（编译 `center-window` 并安装 Workspace Motion） |
 | `sketchybar/*`（含 `plugins/`、`icons/`、`menubar-guard.swift`） | `~/.config/sketchybar/`（自动编译 `menubar-guard` 和 `app-menu`） |
 | `vicinae/settings.json` | `~/.config/vicinae/settings.json` |
 | `vicinae/themes/deepseek-abyss.toml` | `~/.local/share/vicinae/themes/deepseek-abyss.toml` |

@@ -5,7 +5,13 @@ source "$CONFIG_DIR/colors.sh"
 source "$CONFIG_DIR/plugins/icon_map.sh"
 
 FOCUSED="${FOCUSED_WORKSPACE:-$(aerospace list-workspaces --focused 2>/dev/null | head -n 1)}"
-ALL_WINDOWS=$(aerospace list-windows --all --format '%{workspace}|%{app-name}|%{window-id}' 2>/dev/null)
+# The Dock needs a target before macOS activates the clicked application.
+# Share this existing query atomically, without window titles.
+ALL_WINDOWS=$(aerospace list-windows --all --format '%{workspace}|%{window-id}|%{app-bundle-id}|%{monitor-appkit-nsscreen-screens-id}|%{workspace-is-visible}|%{app-name}' 2>/dev/null)
+dock_cache="${TMPDIR:-/tmp}/sketchybar-dock-windows-$UID"
+if dock_tmp=$(mktemp "$dock_cache.XXXXXX"); then
+    printf '%s\n' "$FOCUSED" "$ALL_WINDOWS" > "$dock_tmp" && mv -f "$dock_tmp" "$dock_cache" || rm -f "$dock_tmp"
+fi
 ALL_WORKSPACES=$(aerospace list-workspaces --all 2>/dev/null)
 
 # A background window can close or move without an AeroSpace focus event.
@@ -13,7 +19,7 @@ ALL_WORKSPACES=$(aerospace list-workspaces --all 2>/dev/null)
 layout_helper="$HOME/.config/aerospace/center-window"
 layout_cache="${TMPDIR:-/tmp}/sketchybar-aerospace-members-$UID"
 if [ -x "$layout_helper" ]; then
-    members=$(printf '%s\n' "$ALL_WINDOWS" | awk -F'|' 'NF >= 3 { print $1, $NF }' | LC_ALL=C sort)
+    members=$(printf '%s\n' "$ALL_WINDOWS" | awk -F'|' 'NF >= 6 { print $1, $2 }' | LC_ALL=C sort)
     previous=$(cat "$layout_cache" 2>/dev/null)
     if [ "$members" != "$previous" ]; then
         printf '%s\n' "$members" > "$layout_cache"
@@ -30,7 +36,7 @@ ARGS=()
 while IFS= read -r sid; do
     [ -z "$sid" ] && continue
 
-    APPS=$(printf '%s\n' "$ALL_WINDOWS" | awk -F'|' -v ws="$sid" '$1 == ws { print $2 }' | awk '!seen[$0]++')
+    APPS=$(printf '%s\n' "$ALL_WINDOWS" | awk -F'|' -v ws="$sid" '$1 == ws { print $6 }' | awk '!seen[$0]++')
 
     if [ "$sid" = "$FOCUSED" ] || [ -n "$APPS" ]; then
         ICON_STRIP=""

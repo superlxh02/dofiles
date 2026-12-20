@@ -42,7 +42,6 @@ let allPopups = [
 
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
-var lastWorkspaceSyncTime: TimeInterval = 0
 
 // Notification tracking state
 struct NotifItem: Codable {
@@ -217,11 +216,13 @@ func runToolCapture(_ path: String, _ args: [String]) -> String? {
     task.arguments = args
     let outPipe = Pipe()
     task.standardOutput = outPipe
-    task.standardError = Pipe()
+    task.standardError = FileHandle.nullDevice
     do {
+        let finished = DispatchSemaphore(value: 0)
+        task.terminationHandler = { _ in finished.signal() }
         try task.run()
         let data = outPipe.fileHandleForReading.readDataToEndOfFile()
-        task.waitUntilExit()
+        finished.wait()
         guard task.terminationStatus == 0 else { return nil }
         return String(data: data, encoding: .utf8)
     } catch {
@@ -229,55 +230,122 @@ func runToolCapture(_ path: String, _ args: [String]) -> String? {
     }
 }
 
-func syncActivatedAppWorkspace(targetBundleId: String?, requireFrontmost: Bool = true) {
-    aeroSyncQueue.async {
-        let frontBid = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let bid: String
-        if let explicit = targetBundleId, !explicit.isEmpty {
-            if requireFrontmost && frontBid != explicit { return }
-            bid = explicit
-        } else if let fb = frontBid, !fb.isEmpty {
-            bid = fb
+// Prepare the outgoing scene on press. On release, Dock may already have
+// focused the destination, in which case we still need to play the slide.
+struct DockWindow {
+    let workspace: String
+    let id: String
+    let screen: Int
+    let visible: Bool
+
+    static func matches(_ rows: [Substring], bundle: String) -> [Self] {
+        rows.compactMap { row in
+            let parts = row.split(separator: "|", omittingEmptySubsequences: false)
+            guard parts.count >= 5, parts[2] == bundle, UInt32(parts[1]) != nil,
+                  let screen = Int(parts[3]) else { return nil }
+            return Self(workspace: String(parts[0]), id: String(parts[1]), screen: screen, visible: parts[4] == "true")
+        }
+    }
+}
+
+struct DockSlide {
+    let port: CFMessagePort
+    let data: Data
+    let target: DockWindow
+
+    init?(_ target: DockWindow, source: String) {
+        let name = "local.dofiles.workspace-motion.\(getuid())" as CFString
+        let request: [String: Any] = [
+            "token": UUID().uuidString, "screen": target.screen,
+            "direction": source.localizedStandardCompare(target.workspace) == .orderedAscending ? 1 : -1,
+            "windows": [Int]()
+        ]
+        guard let port = CFMessagePortCreateRemote(nil, name),
+              let data = try? JSONSerialization.data(withJSONObject: request) else { return nil }
+        self.port = port
+        self.data = data
+        self.target = target
+        send(1)
+    }
+
+    func send(_ action: Int32) {
+        // Never wait for a capture in the mouse event handler.
+        CFMessagePortSendRequest(port, action, data as CFData, 0, 0, nil, nil)
+    }
+}
+
+final class DockPress {
+    let point: CGPoint
+    let bundle: String?
+    let slide: DockSlide?
+
+    init(point: CGPoint, bundle: String?, slide: DockSlide?) {
+        self.point = point
+        self.bundle = bundle
+        self.slide = slide
+    }
+}
+
+var dockPress: DockPress?
+
+func beginDockPress(_ point: CGPoint) {
+    let bundle = dockClickedBundleId(at: point)
+    if let bundle {
+        guard !ignoredActivateBundles.contains(bundle) else { return }
+    } else if !isPointInsideDockBar(point) { return }
+
+    var slide: DockSlide?
+    let cache = FileManager.default.temporaryDirectory.appendingPathComponent("sketchybar-dock-windows-\(getuid())")
+    if let bundle, let text = try? String(contentsOf: cache, encoding: .utf8) {
+        let rows = text.split(separator: "\n")
+        let matches = DockWindow.matches(Array(rows.dropFirst()), bundle: bundle)
+        if let source = rows.first, let target = matches.first, target.workspace != source,
+           !matches.contains(where: { $0.visible }) {
+            slide = DockSlide(target, source: String(source))
+        }
+    }
+    let press = DockPress(point: point, bundle: bundle, slide: slide)
+    dockPress = press
+    // Long-press menus and drags belong to Dock.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        if dockPress === press {
+            dockPress = nil
+            press.slide?.send(3)
+        }
+    }
+}
+
+func finishDockPress(_ point: CGPoint, release: Bool) {
+    guard let press = dockPress else { return }
+    if hypot(point.x - press.point.x, point.y - press.point.y) > 8 {
+        dockPress = nil
+        press.slide?.send(3)
+        return
+    }
+    guard release else { return }
+    dockPress = nil
+    aeroSyncQueue.asyncAfter(deadline: .now() + 0.015) {
+        let slide = press.slide
+        var switched = false
+        defer { slide?.send(switched ? 2 : 3) }
+        guard let bid = press.bundle ?? NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
+              !ignoredActivateBundles.contains(bid) else { return }
+        let format = "%{workspace}|%{window-id}|%{app-bundle-id}|%{monitor-appkit-nsscreen-screens-id}|%{workspace-is-visible}"
+        guard let text = runToolCapture(aerospaceBin, ["list-windows", "--all", "--format", format]) else { return }
+        let matches = DockWindow.matches(text.split(separator: "\n"), bundle: bid)
+        if let visible = matches.first(where: { $0.visible }) {
+            switched = visible.workspace == slide?.target.workspace && visible.screen == slide?.target.screen
+            return
+        }
+        guard let target = matches.first else { return }
+        if let slide {
+            guard matches.contains(where: { $0.id == slide.target.id && $0.workspace == slide.target.workspace }) else { return }
+            switched = runToolCapture(aerospaceBin, ["focus", "--window-id", slide.target.id]) != nil
         } else {
-            return
-        }
-        if ignoredActivateBundles.contains(bid) { return }
-
-        guard let focusedOut = runToolCapture(aerospaceBin, ["list-workspaces", "--focused"]),
-              let focusedWS = focusedOut.split(separator: "\n").first.map({ String($0).trimmingCharacters(in: .whitespacesAndNewlines) }),
-              !focusedWS.isEmpty else {
-            return
-        }
-        guard let winsOut = runToolCapture(aerospaceBin, ["list-windows", "--all", "--format", "%{workspace}|%{window-id}|%{app-bundle-id}"]) else {
-            return
-        }
-
-        var targetWinId: String? = nil
-        var targetWS: String = ""
-        for rawLine in winsOut.split(separator: "\n") {
-            let parts = rawLine.split(separator: "|", omittingEmptySubsequences: false)
-            if parts.count < 3 { continue }
-            let ws = String(parts[0]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let wid = String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
-            let winBid = String(parts[2]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if winBid == bid {
-                // App already has a window on the currently focused workspace -> no switch needed
-                if ws == focusedWS {
-                    return
-                }
-                if targetWinId == nil && !wid.isEmpty {
-                    targetWinId = wid
-                    targetWS = ws
-                }
+            let helper = NSHomeDirectory() + "/.config/aerospace/center-window"
+            if runToolCapture(helper, ["switch", "focus", target.id, target.workspace]) == nil {
+                _ = runToolCapture(aerospaceBin, ["focus", "--window-id", target.id])
             }
-        }
-
-        if let wid = targetWinId {
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - lastWorkspaceSyncTime < 0.6 { return }
-            lastWorkspaceSyncTime = now
-            logMsg("DOCK SYNC WORKSPACE bundle=\(bid) winId=\(wid) \(focusedWS)->\(targetWS)")
-            _ = runToolCapture(aerospaceBin, ["focus", "--window-id", wid])
         }
     }
 }
@@ -674,22 +742,6 @@ func attachNotificationObserver(pid: pid_t) {
 // Focused Window Ceiling Helpers
 // =============================================================================
 
-func getPoint(_ elem: AXUIElement, _ attr: String) -> CGPoint? {
-    var ref: AnyObject?
-    guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success,
-          let val = ref else { return nil }
-    var pt = CGPoint.zero
-    return AXValueGetValue(val as! AXValue, .cgPoint, &pt) ? pt : nil
-}
-
-func getSize(_ elem: AXUIElement, _ attr: String) -> CGSize? {
-    var ref: AnyObject?
-    guard AXUIElementCopyAttributeValue(elem, attr as CFString, &ref) == .success,
-          let val = ref else { return nil }
-    var sz = CGSize.zero
-    return AXValueGetValue(val as! AXValue, .cgSize, &sz) ? sz : nil
-}
-
 func isWindowFullscreen(_ elem: AXUIElement) -> Bool {
     var ref: AnyObject?
     if AXUIElementCopyAttributeValue(elem, "AXFullScreen" as CFString, &ref) == .success,
@@ -740,7 +792,113 @@ func clampFocusedWindowBelowBar() {
 // Main HID Event Tap
 // =============================================================================
 
+// Only arm the transition for explicit close/quit gestures on managed
+// windows. No key text, titles, or snapshots pass through the guard.
+// Keep macOS from falling back to the last app on a hidden workspace.
+// Never activate Finder if it could bring another window along.
+func focusEmptyDesktop(_ workspace: String, closing: Set<UInt32>) {
+    let cache = FileManager.default.temporaryDirectory.appendingPathComponent("sketchybar-dock-windows-\(getuid())")
+    guard let text = try? String(contentsOf: cache, encoding: .utf8) else { return }
+    let rows = text.split(separator: "\n")
+    guard let current = rows.first, current == workspace else { return }
+    let visible = Set((CGWindowListCopyWindowInfo(.optionOnScreenOnly, 0) as? [[String: Any]] ?? []).compactMap {
+        $0[kCGWindowNumber as String] as? UInt32
+    })
+    var finderHasWindows = false
+    for line in rows.dropFirst() {
+        let fields = line.split(separator: "|", omittingEmptySubsequences: false)
+        guard fields.count >= 3, let id = UInt32(fields[1]) else { continue }
+        if fields[0] == workspace && visible.contains(id) && !closing.contains(id) { return }
+        if fields[2] == "com.apple.finder" { finderHasWindows = true }
+    }
+    if !finderHasWindows, let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first,
+       finder.activate(options: []) { return }
+    NSApp.activate(ignoringOtherApps: true)
+}
+
+var recentExit: (id: UInt32, time: TimeInterval)?
+
+func prepareExit(quit: Bool, click: CGPoint? = nil, kitty: (pid_t, UInt32)? = nil) {
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]]
+    else { return }
+    let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    for win in windows {
+        guard win[kCGWindowLayer as String] as? Int == 0,
+              let pid = win[kCGWindowOwnerPID as String] as? pid_t,
+              let id = win[kCGWindowNumber as String] as? UInt32,
+              let bounds = win[kCGWindowBounds as String] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: bounds),
+              let screen = NSScreen.screens.firstIndex(where: {
+                  $0.frame.contains(CGPoint(x: rect.midX, y: NSScreen.screens[0].frame.maxY - rect.midY))
+              }) else { continue }
+        if let kitty {
+            guard kitty.0 == pid, kitty.1 == id, front == pid,
+                  NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "net.kovidgoyal.kitty" else { continue }
+        } else if let click {
+            guard rect.contains(click) else { continue }
+            guard click.x - rect.minX < 90, click.y - rect.minY < 65 else { return }
+            let app = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(app, 0.035)
+            var element: AXUIElement?
+            guard AXUIElementCopyElementAtPosition(app, Float(click.x), Float(click.y), &element) == .success,
+                  let element, getAXString(element, kAXSubroleAttribute) == kAXCloseButtonSubrole else { return }
+        } else if pid != front { continue }
+        guard let (workspace, peers) = loadOrder().first(where: { $0.value.contains { $0.pid == pid && $0.id == String(id) } }) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let targets = quit ? peers.filter { $0.pid == pid }.compactMap { UInt32($0.id) } : [id]
+        // A kitty on_close callback is a confirmed native close, unlike an
+        // accelerator which might close a tab or open a save sheet.
+        defer {
+            if kitty != nil {
+                focusEmptyDesktop(workspace, closing: Set(targets))
+            }
+        }
+        if let recentExit, recentExit.id == id && now - recentExit.time < 0.18 { return }
+        recentExit = (id, now)
+        let request: [String: Any] = [
+            "token": UUID().uuidString, "screen": screen + 1, "direction": 0,
+            "windows": targets, "waitForRelease": click != nil || quit
+        ]
+        guard let body = try? JSONSerialization.data(withJSONObject: request),
+              let port = CFMessagePortCreateRemote(nil, "local.dofiles.workspace-motion.\(getuid())" as CFString) else { return }
+        if click != nil {
+            CFMessagePortSendRequest(port, 4, body as CFData, 0, 0, nil, nil)
+        } else {
+            // Give the helper a bounded head start before a shortcut destroys
+            // the window. Always forward the original event, even on timeout.
+            var reply: Unmanaged<CFData>?
+            CFMessagePortSendRequest(port, 4, body as CFData, 0, 0.014, CFRunLoopMode.defaultMode.rawValue, &reply)
+            reply?.release()
+        }
+        return
+    }
+}
+
+// Window identity only. No shell input or terminal contents are sent.
+let layoutPort = CFMessagePortCreateLocal(nil, "local.dofiles.layout-events.\(getuid())" as CFString, { _, action, raw, _ in
+    if let raw, CFDataGetLength(raw) <= 32, let str = String(data: raw as Data, encoding: .utf8) {
+        let fields = str.split(separator: "|")
+        if action == 2 {
+            // Make the desktop, rather than an app hidden on another
+            // workspace, the previous frontmost application.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.065) {
+                focusEmptyDesktop(str, closing: [])
+            }
+        } else if fields.count == 2, let pid = pid_t(fields[0]), let id = UInt32(fields[1]) {
+            if action == 1 {
+                prepareExit(quit: false, kitty: (pid, id))
+            } else if action == 3, let ws = routedWorkspaces[pid],
+                      NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "net.kovidgoyal.kitty" {
+                beginEntrance(pid: pid, id: id, workspace: ws)
+            }
+        }
+    }
+    return Unmanaged.passRetained(Data([1]) as CFData)
+}, nil, nil)
+if let layoutPort { CFMessagePortSetDispatchQueue(layoutPort, DispatchQueue.main) }
+
 let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue)
+    | (1 << CGEventType.keyDown.rawValue)
     | (1 << CGEventType.leftMouseDown.rawValue)
     | (1 << CGEventType.rightMouseDown.rawValue)
     | (1 << CGEventType.leftMouseDragged.rawValue)
@@ -756,6 +914,16 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return Unmanaged.passUnretained(event)
     }
 
+    if type == .keyDown {
+        if event.flags.contains(.maskCommand),
+           event.flags.intersection([.maskControl, .maskAlternate, .maskShift]).isEmpty,
+           event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+            let code = event.getIntegerValueField(.keyboardEventKeycode)
+            if code == 12 || code == 13 { prepareExit(quit: code == 12) } // Cmd Q / W
+        }
+        return Unmanaged.passUnretained(event)
+    }
+
     if type == .leftMouseDown || type == .rightMouseDown {
         let pt = event.location
         if FileManager.default.fileExists(atPath: popupStatePath) {
@@ -764,6 +932,8 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
             }
         }
         if type == .leftMouseDown {
+            let plainClick = event.flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+            if plainClick { prepareExit(quit: false, click: pt) }
             DispatchQueue.main.async {
                 if isPointInsideDynamicIsland(pt) {
                     let beforeStamp = readFileTrimmed(islandLastClickPath)
@@ -781,17 +951,7 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
                     }
                     return
                 }
-                if let clickedBid = dockClickedBundleId(at: pt) {
-                    if !ignoredActivateBundles.contains(clickedBid) {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
-                            syncActivatedAppWorkspace(targetBundleId: clickedBid, requireFrontmost: false)
-                        }
-                    }
-                } else if isPointInsideDockBar(pt) {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
-                        syncActivatedAppWorkspace(targetBundleId: nil, requireFrontmost: true)
-                    }
-                }
+                if plainClick { beginDockPress(pt) }
             }
         }
         return Unmanaged.passUnretained(event)
@@ -820,6 +980,11 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
                 }
             }
         }
+    }
+
+    if type == .leftMouseUp || type == .leftMouseDragged {
+        let point = event.location
+        DispatchQueue.main.async { finishDockPress(point, release: type == .leftMouseUp) }
     }
 
     if type == .leftMouseDragged {
@@ -882,6 +1047,159 @@ CGEvent.tapEnable(tap: tap, enable: true)
 umask(0o077)
 let nsApp = NSApplication.shared
 nsApp.setActivationPolicy(.accessory)
+
+// An app can restore a maximized window before AeroSpace launches the
+// admission script. Listen for creation in routed apps, never resize
+// existing windows when activating an app or switching workspaces.
+var launchObservers: [pid_t: AXObserver] = [:]
+
+// Animate on window creation while AeroSpace is still doing app detection.
+// Only a visible, known destination is eligible. The normal admit callback
+// owns the tree and reconciles any concurrent openings using a fresh snapshot.
+let entranceQueue = DispatchQueue(label: "menubar-guard.entrance", qos: .userInteractive)
+
+func prime(pid: pid_t, id: UInt32, workspace ws: String) {
+    let lock = open(orderPath.appendingPathExtension("lock").path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
+    guard lock >= 0 else { return }
+    defer { close(lock) }
+    guard flock(lock, LOCK_EX | LOCK_NB) == 0 else { return }
+    let cache = orderPath.deletingLastPathComponent().appendingPathComponent("sketchybar-dock-windows-\(getuid())")
+    let member = Member(id: String(id), pid: pid)
+    let peers = loadOrder()[ws] ?? []
+    guard peers.count < 4, !peers.contains(member),
+          let text = try? String(contentsOf: cache, encoding: .utf8),
+          let current = text.split(separator: "\n").first, current == ws,
+          let frame = visibleFrame(member), let screen = NSScreen.screens.firstIndex(where: {
+              $0.frame.contains(CGPoint(x: frame.midX, y: NSScreen.screens[0].frame.maxY - frame.midY))
+          }),
+          let window = findAXWindow(pid: pid, id: member.id) else { return }
+    var full: AnyObject?
+    guard AXUIElementCopyAttributeValue(window, "AXFullScreen" as CFString, &full) == .success,
+          full as? Bool == false else { return }
+    let incoming = LayoutWindow(member: member, workspace: ws, floating: true, visible: true,
+                                screenIndex: screen, fullscreen: false)
+    animateLayout(peers + [member], windows: [incoming], arriving: [member], screenIndex: screen)
+}
+
+var routedWorkspaces: [pid_t: String] = [:]
+var lastPrime: [pid_t: CGWindowID] = [:]
+
+func beginEntrance(pid: pid_t, id: CGWindowID, workspace: String) {
+    guard lastPrime[pid] != id else { return }
+    lastPrime[pid] = id
+    entranceQueue.async { prime(pid: pid, id: id, workspace: workspace) }
+}
+
+// A cold launch can activate before its AX tree exists. Watch only this
+// process and only during startup, stopping as soon as the window arrives.
+func firstWindow(_ pid: pid_t, workspace: String, attempts: Int = 16) {
+    guard attempts > 0, lastPrime[pid] == nil, routedWorkspaces[pid] == workspace,
+          NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+    let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
+    for row in list where row[kCGWindowOwnerPID as String] as? pid_t == pid {
+        guard row[kCGWindowLayer as String] as? Int == 0,
+              let bounds = row[kCGWindowBounds as String] as? NSDictionary,
+              let rect = CGRect(dictionaryRepresentation: bounds), rect.width >= 300, rect.height >= 200,
+              let id = row[kCGWindowNumber as String] as? CGWindowID else { continue }
+        beginEntrance(pid: pid, id: id, workspace: workspace)
+        return
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) {
+        firstWindow(pid, workspace: workspace, attempts: attempts - 1)
+    }
+}
+
+func compactNewWindow(_ window: AXUIElement) {
+    guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+    AXUIElementSetMessagingTimeout(window, 0.025)
+    guard getAXString(window, kAXSubroleAttribute) == kAXStandardWindowSubrole,
+          let origin = getPoint(window, kAXPositionAttribute), let size = getSize(window, kAXSizeAttribute)
+    else { return }
+    var pid: pid_t = 0
+    var id: CGWindowID = 0
+    guard AXUIElementGetPid(window, &pid) == .success, let ws = routedWorkspaces[pid],
+          axWindowID(window, &id) == .success, lastPrime[pid] != id,
+          !isWindowFullscreen(window) else { return }
+    let rect = CGRect(origin: origin, size: size)
+    var display = CGDirectDisplayID()
+    var count: UInt32 = 0
+    guard CGGetDisplaysWithPoint(CGPoint(x: rect.midX, y: rect.midY), 1, &display, &count) == .success,
+          count == 1 else { return }
+    let screen = CGDisplayBounds(display)
+    beginEntrance(pid: pid, id: id, workspace: ws)
+    guard size.width > screen.width * 0.85, size.height > screen.height * 0.85,
+          screen.insetBy(dx: -1, dy: -1).contains(rect) else { return }
+    var small = CGSize(width: round(screen.width * 0.37), height: round(screen.height * 0.35))
+    var point = CGPoint(x: round(screen.midX - small.width/2), y: round(screen.midY - small.height/2))
+    if let value = AXValueCreate(.cgSize, &small),
+       AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value) == .success,
+       let position = AXValueCreate(.cgPoint, &point) {
+        AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
+    }
+}
+
+func observeRoutedApp(_ app: NSRunningApplication, launching: Bool = false) {
+    let pid = app.processIdentifier
+    guard app.activationPolicy == .regular, (launching || launchObservers[pid] == nil),
+          let config = try? String(contentsOfFile: NSHomeDirectory() + "/.aerospace.toml", encoding: .utf8)
+    else { return }
+    // Follow only explicit admit rules. Native floating apps and apps
+    // relying on AeroSpace dialog detection must keep their own sizes.
+    let routed = config.components(separatedBy: "[[on-window-detected]]").first { rule in
+        guard rule.contains("center-window\" admit") else { return false }
+        if let id = app.bundleIdentifier, rule.contains("if.app-id = '\(id)'") { return true }
+        guard let name = app.localizedName, let start = rule.range(of: "if.app-name-regex-substring = '"),
+              let pattern = rule[start.upperBound...].split(separator: "'").first else { return false }
+        return name.range(of: String(pattern), options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    guard let routed, let route = routed.range(of: "move-node-to-workspace "),
+          let target = routed[route.upperBound...].split(separator: "'").first else { return }
+    routedWorkspaces[pid] = String(target)
+    let element = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(element, 0.035)
+    // A process may already have created its first window when macOS
+    // delivers didLaunch. Never scan on normal reactivation.
+    if launching || (launchObservers[pid] == nil && (app.launchDate?.timeIntervalSinceNow ?? -10) > -1) {
+        var list: AnyObject?
+        if AXUIElementCopyAttributeValue(element, kAXWindowsAttribute as CFString, &list) == .success,
+           let windows = list as? [AXUIElement] {
+            for window in windows { compactNewWindow(window) }
+        }
+    }
+    guard launchObservers[pid] == nil else { return }
+    var observer: AXObserver?
+    guard AXObserverCreate(pid, { _, window, _, _ in compactNewWindow(window) }, &observer) == .success,
+          let observer, AXObserverAddNotification(observer, element,
+              kAXWindowCreatedNotification as CFString, nil) == .success else { return }
+    launchObservers[pid] = observer
+    CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+}
+
+func watchRoutedApps() {
+    let workspace = NSWorkspace.shared
+    for app in workspace.runningApplications { observeRoutedApp(app) }
+    for name in [NSWorkspace.willLaunchApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                 NSWorkspace.didActivateApplicationNotification,
+                 NSWorkspace.didTerminateApplicationNotification] {
+        _ = workspace.notificationCenter.addObserver(forName: name, object: nil, queue: .main) { note in
+            guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            if note.name == NSWorkspace.didTerminateApplicationNotification {
+                routedWorkspaces.removeValue(forKey: app.processIdentifier)
+                lastPrime.removeValue(forKey: app.processIdentifier)
+                if let observer = launchObservers.removeValue(forKey: app.processIdentifier) {
+                    CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
+                }
+            } else {
+                observeRoutedApp(app, launching: note.name == NSWorkspace.didLaunchApplicationNotification)
+                if note.name == NSWorkspace.didActivateApplicationNotification,
+                   let ws = routedWorkspaces[app.processIdentifier], lastPrime[app.processIdentifier] == nil {
+                    firstWindow(app.processIdentifier, workspace: ws)
+                }
+            }
+        }
+    }
+}
+watchRoutedApps()
 
 // Attach NotificationCenter AX observer + periodic lightweight scan (0.35s)
 // NOTE: AeroSpace workspace sync runs ONLY on explicit Dock clicks (leftMouseDown on Dock),

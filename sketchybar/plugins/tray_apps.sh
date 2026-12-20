@@ -245,7 +245,7 @@ refresh_aerospace_popup() {
                     icon.color="$STAR_CYAN"
                     label="$label_txt"
                     label.color="$PEARL_WHITE"
-                    click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; aerospace workspace '$sid'"
+                    click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; \"$HOME/.config/aerospace/center-window\" switch workspace '$sid' || aerospace workspace '$sid'"
                 )
             else
                 args+=(
@@ -255,7 +255,7 @@ refresh_aerospace_popup() {
                     icon.color="$MUTED_SLATE"
                     label="$label_txt"
                     label.color="$SOFT_WHITE"
-                    click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; aerospace workspace '$sid'"
+                    click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; \"$HOME/.config/aerospace/center-window\" switch workspace '$sid' || aerospace workspace '$sid'"
                 )
             fi
             idx=$((idx + 1))

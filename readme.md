@@ -61,6 +61,18 @@ bash scripts/sync.sh push --reload
 
 自动平铺规则通过 `center-window admit` 把新窗口直接加入目标布局。微信、QQ、企业微信和 OBS 继续由 AeroSpace 区分主窗口和浮动面板。切回单窗口工作区时，脚本会检查窗口是否因跨屏切换变矮。SketchyBar 负责补查后台关窗和移动。部署时请用 `bash scripts/sync.sh push` 一并编译窗口管理工具。
 
+#### 右侧 MacBook 内屏与外接主屏
+
+在这套三屏排列下，内屏与主屏底部对齐时，AeroSpace 把后台窗口移到主屏右下角，哔哩哔哩窗口随之缩到内屏的可用高度。将右侧内屏上移 32 点，切回工作区时窗口就能保持主屏高度。鼠标跨屏时的相对高度也会改变 32 点。
+
+macOS 单独保存显示器排列，`sync.sh` 不会自动更改它。可在仓库根目录手动运行 [align-displays.swift](aerospace/align-displays.swift)。
+
+```sh
+swift aerospace/align-displays.swift status  # 查看当前高度差
+swift aerospace/align-displays.swift apply   # 将右侧内屏上移 32 点
+swift aerospace/align-displays.swift reset   # 恢复底部对齐
+```
+
 ### 终端、Shell 与复用器
 
 | 目录 | 软件 | 核心内容 |

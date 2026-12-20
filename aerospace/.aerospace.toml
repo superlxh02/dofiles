@@ -13,22 +13,15 @@ after-startup-command = [
 	# JankyBorders has a built-in detection of already running process,
 	# so it won't be run twice on AeroSpace restart
 	'exec-and-forget borders active_color=0xffe1e3e4 inactive_color=0x00494d64 width=5',
-	'workspace S',
-	'flatten-workspace-tree',
-	'layout tiles',
-	'balance-sizes',
-	'workspace 3',
-	'flatten-workspace-tree',
-	'layout tiles',
-	'balance-sizes',
 	'workspace 1',
+	'exec-and-forget "$HOME/.config/aerospace/center-window" startup',
 ]
 
 # Notify SketchyBar & restore centered floating windows whenever AeroSpace switches workspace
 exec-on-workspace-change = [
 	'/bin/bash',
 	'-c',
-	'/opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE; /Users/lxh/.config/aerospace/center-window restore "$AEROSPACE_FOCUSED_WORKSPACE" 48 >/dev/null 2>&1 &',
+	'/opt/homebrew/bin/sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE & "$HOME/.config/aerospace/center-window" restore "$AEROSPACE_FOCUSED_WORKSPACE" 48 >/dev/null 2>&1 &',
 ]
 
 # Start AeroSpace at login
@@ -50,7 +43,7 @@ default-root-container-layout = 'tiles'
 # Possible values: horizontal|vertical|auto
 # 'auto' means: wide monitor (anything wider than high) gets horizontal orientation,
 #               tall monitor (anything higher than wide) gets vertical orientation
-default-root-container-orientation = 'auto'
+default-root-container-orientation = 'horizontal'
 
 # Possible values: (qwerty|dvorak)
 # See https://nikitabobko.github.io/AeroSpace/guide#key-mapping
@@ -62,6 +55,7 @@ key-mapping.preset = 'qwerty'
 # See https://nikitabobko.github.io/AeroSpace/commands#move-mouse
 # Fallback value (if you omit the key): on-focused-monitor-changed = []
 on-focused-monitor-changed = ['move-mouse monitor-lazy-center']
+on-focus-changed = ['exec-and-forget "$HOME/.config/aerospace/center-window" focus']
 
 # Gaps between windows (inner-*) and between monitor edges (outer-*).
 # Possible values:
@@ -120,10 +114,10 @@ alt-h = 'focus left'
 alt-j = 'focus down'
 alt-k = 'focus up'
 alt-l = 'focus right'
-alt-ctrl-f = 'fullscreen'
+alt-ctrl-f = ['fullscreen', 'exec-and-forget "$HOME/.config/aerospace/center-window" reflow']
 # 焦点窗口居中三档循环：中(74%×84%) → 小(56%×67%) → 大(88%×92%)（alt-shift-c 一键恢复平铺）
-alt-ctrl-c = ['layout floating', 'exec-and-forget /Users/lxh/.config/aerospace/center-window cycle 48']
-alt-shift-c = ['layout tiling', 'exec-and-forget /Users/lxh/.config/aerospace/center-window untrack']
+alt-ctrl-c = 'exec-and-forget "$HOME/.config/aerospace/center-window" cycle 48'
+alt-shift-c = ['layout tiling', 'exec-and-forget "$HOME/.config/aerospace/center-window" untrack']
 
 # See: https://nikitabobko.github.io/AeroSpace/commands#move
 alt-shift-h = 'move left'
@@ -250,6 +244,8 @@ alt-shift-l = ['join-with right', 'mode main']
 # =============================================================================
 
 # -----------------------------------------------------------------------------
+# 普通平铺窗口先在布局树外完成归组，再一次性进入目标布局，避免先挤成三列。
+# 需要区分主窗口和对话框的应用保留 AeroSpace 原生识别。
 # 工作区 1（chat）：微信 · QQ · 企业微信
 # 注：不强制写 layout tiling，交由 AeroSpace 内置弹窗识别（isDialogHeuristic）处理：
 #     主窗口自动平铺在工作区 1，而微信 4.x (Qt) 表情包列表 / 图片预览等无标题栏弹窗
@@ -257,275 +253,275 @@ alt-shift-l = ['join-with right', 'mode main']
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.tencent.xinWeChat'
-run = ['move-node-to-workspace 1']
+run = ['move-node-to-workspace 1', 'exec-and-forget "$HOME/.config/aerospace/center-window" reflow']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.qq'
-run = ['move-node-to-workspace 1']
+run = ['move-node-to-workspace 1', 'exec-and-forget "$HOME/.config/aerospace/center-window" reflow']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.WeWorkMac'
-run = ['move-node-to-workspace 1']
+run = ['move-node-to-workspace 1', 'exec-and-forget "$HOME/.config/aerospace/center-window" reflow']
 
 # -----------------------------------------------------------------------------
 # 工作区 2（work）：Markdown 编辑器 · 飞书 · WPS · 浏览器
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'md.obsidian'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'abnerworks.Typora'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.bytedance.macos.feishu'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.electron.lark'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.kingsoft.wpsoffice.mac'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.google.Chrome'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.apple.Safari'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.microsoft.edgemac'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'company.thebrowser.Browser'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'org.mozilla.firefox'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.brave.Browser'
-run = ['layout tiling', 'move-node-to-workspace 2']
+run = ['layout floating', 'move-node-to-workspace 2', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 3：终端软件
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'net.kovidgoyal.kitty'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.apple.Terminal'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.termius.mac'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.googlecode.iterm2'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.mitchellh.ghostty'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.github.wez.wezterm'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'org.alacritty'
-run = ['layout tiling', 'move-node-to-workspace 3']
+run = ['layout floating', 'move-node-to-workspace 3', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 4（AI）：ChatGPT · Antigravity · Claude · Gemini · DeepSeek · WorkBuddy · Cursor
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.openai.codex'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.openai.chat'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.google.antigravity'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.anthropic.claudefordesktop'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.google.GeminiMacOS'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.deepseek.dsh'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.workbuddy.mac'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.todesktop.230313mzl4w4u92'
-run = ['layout tiling', 'move-node-to-workspace 4']
+run = ['layout floating', 'move-node-to-workspace 4', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 5：VS Code · Zed · Winc（轻量代码编辑器工作区）
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.microsoft.VSCode'
-run = ['layout tiling', 'move-node-to-workspace 5']
+run = ['layout floating', 'move-node-to-workspace 5', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'dev.zed.Zed'
-run = ['layout tiling', 'move-node-to-workspace 5']
+run = ['layout floating', 'move-node-to-workspace 5', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'dev.zed.Zed-Preview'
-run = ['layout tiling', 'move-node-to-workspace 5']
+run = ['layout floating', 'move-node-to-workspace 5', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-name-regex-substring = '(?i)^winc$'
-run = ['layout tiling', 'move-node-to-workspace 5']
+run = ['layout floating', 'move-node-to-workspace 5', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 6：JetBrains 全家桶（CLion · RustRover · PyCharm · IDEA 等）
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.CLion'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.rustrover'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.pycharm'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.pycharm.ce'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.intellij'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.intellij.ce'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.goland'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.WebStorm'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.datagrip'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.rider'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.PhpStorm'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.RubyMine'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.fleet'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.jetbrains.AppCode'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 6（音乐）：QQ音乐 · 网易云音乐 · Apple Music（苹果自带音乐）
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.tencent.QQMusicMac'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.netease.163music'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.apple.Music'
-run = ['layout tiling', 'move-node-to-workspace 6']
+run = ['layout floating', 'move-node-to-workspace 6', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 S：所有视频软件（B站 · 优酷 · 爱奇艺 · 腾讯视频 · 芒果TV · 抖音 · IINA · VLC · QuickTime · Apple TV）
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.bilibili.bilibiliPC'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-name-regex-substring = '(?i)bilibili|哔哩哔哩'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.youku.mac'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.iqiyi.player'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.tencent.tenvideo'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.mgtv.pcclientx'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.bytedance.douyin.desktop'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.colliderli.iina'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'org.videolan.vlc'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.apple.QuickTimePlayerX'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 [[on-window-detected]]
 if.app-id = 'com.apple.TV'
-run = ['layout tiling', 'move-node-to-workspace S']
+run = ['layout floating', 'move-node-to-workspace S', 'exec-and-forget "$HOME/.config/aerospace/center-window" admit']
 
 # -----------------------------------------------------------------------------
 # 工作区 O：OBS Studio（录屏 / 推流；主窗口自动平铺，Qt 设置/属性弹窗自动保持浮动）
 # -----------------------------------------------------------------------------
 [[on-window-detected]]
 if.app-id = 'com.obsproject.obs-studio'
-run = ['move-node-to-workspace O']
+run = ['move-node-to-workspace O', 'exec-and-forget "$HOME/.config/aerospace/center-window" reflow']
 
 # -----------------------------------------------------------------------------
 # 兜底规则：其余所有未列出的应用不做平铺，保留 macOS 原生浮动状态留在当前工作区

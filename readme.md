@@ -45,6 +45,22 @@ bash scripts/sync.sh push --reload
 | [vicinae/](vicinae/) | **Vicinae** | 原生启动器配置（纯系统毛玻璃 `material: blur` + `opacity: 0.0`）与定制冰蓝主题 `themes/deepseek-abyss.toml` |
 | [clash/](clash/) | **Clash Verge Rev** | 全局扩展脚本 `Script.js`（聚合魔戒与红杏云双订阅 + 三组自动测速地区组），联动 `sketchybar/plugins/clash_smart.sh` 按 Antigravity / ChatGPT 运行状态自动切节点与 TUN 开关 |
 
+#### AeroSpace 工作区布局
+
+每个工作区按窗口加入的顺序排列。原有应用分组保持不变，默认浮动的窗口不占分屏位置。
+
+| 平铺窗口数 | 布局 |
+|---|---|
+| 1 | 铺满可用区域，保留顶栏和边距 |
+| 2 | 左右平分 |
+| 3 | 左侧上下分给第 1、3 个窗口，第 2 个窗口占右半屏 |
+| 4 | 上排为第 1、2 个窗口，下排为第 3、4 个窗口 |
+| 5 及以上 | 前四个保留四宫格，后来的窗口居中浮动，最新窗口置前 |
+
+按 `Ctrl + Option + C` 可循环切换居中尺寸。单个平铺窗口居中后，第二个平铺窗口加入时，两者自动恢复左右平分。关闭或移走窗口后，剩余窗口按加入顺序补位。
+
+自动平铺规则通过 `center-window admit` 把新窗口直接加入目标布局。微信、QQ、企业微信和 OBS 继续由 AeroSpace 区分主窗口和浮动面板。切回单窗口工作区时，脚本会检查窗口是否因跨屏切换变矮。SketchyBar 负责补查后台关窗和移动。部署时请用 `bash scripts/sync.sh push` 一并编译窗口管理工具。
+
 ### 终端、Shell 与复用器
 
 | 目录 | 软件 | 核心内容 |

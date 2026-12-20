@@ -5,8 +5,25 @@ source "$CONFIG_DIR/colors.sh"
 source "$CONFIG_DIR/plugins/icon_map.sh"
 
 FOCUSED="${FOCUSED_WORKSPACE:-$(aerospace list-workspaces --focused 2>/dev/null | head -n 1)}"
-ALL_WINDOWS=$(aerospace list-windows --all --format '%{workspace}|%{app-name}' 2>/dev/null)
+ALL_WINDOWS=$(aerospace list-windows --all --format '%{workspace}|%{app-name}|%{window-id}' 2>/dev/null)
 ALL_WORKSPACES=$(aerospace list-workspaces --all 2>/dev/null)
+
+# A background window can close or move without an AeroSpace focus event.
+# Reuse the bar's existing window list and only notify on membership changes.
+layout_helper="$HOME/.config/aerospace/center-window"
+layout_cache="${TMPDIR:-/tmp}/sketchybar-aerospace-members-$UID"
+if [ -x "$layout_helper" ]; then
+    members=$(printf '%s\n' "$ALL_WINDOWS" | awk -F'|' 'NF >= 3 { print $1, $NF }' | LC_ALL=C sort)
+    previous=$(cat "$layout_cache" 2>/dev/null)
+    if [ "$members" != "$previous" ]; then
+        printf '%s\n' "$members" > "$layout_cache"
+        # New windows already have a dedicated on-window-detected callback.
+        # A missing (workspace, ID) pair means a window closed or moved.
+        if [ -n "$previous" ] && [ -n "$(LC_ALL=C comm -23 <(printf '%s\n' "$previous") <(printf '%s\n' "$members"))" ]; then
+            "$layout_helper" reflow >/dev/null 2>&1 &
+        fi
+    fi
+fi
 
 ARGS=()
 

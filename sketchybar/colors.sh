@@ -50,7 +50,17 @@ export FONT_APP="sketchybar-app-font"
 
 # Instant Native-Feel Popup State & Helpers
 export POPUP_STATE_FILE="/tmp/sketchybar_open_popup"
-export ALL_POPUPS=(deepseek_logo front_app weather dynamic_island cpu_pct wifi tray.clash tray.wechat tray.aerospace tray.orbstack bluetooth volume battery clock)
+export ALL_POPUPS=(deepseek_logo front_app weather dynamic_island cpu_pct wifi tray.clash tray.wechat tray.qq tray.wecom tray.feishu tray.aerospace tray.orbstack bluetooth volume battery clock)
+
+CHAT_APPS=(qq wecom feishu)
+chat_app_info() {
+    case "$1" in
+        qq)     chat_title="QQ"; chat_bundle="com.tencent.qq" ;;
+        wecom)  chat_title="企业微信"; chat_bundle="com.tencent.WeWorkMac" ;;
+        feishu) chat_title="飞书"; chat_bundle="com.bytedance.macos.feishu" ;;
+        *) return 1 ;;
+    esac
+}
 
 # Helper: close all popups except optional $1 (instant, zero animation lag)
 close_other_popups() {

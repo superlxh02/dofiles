@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import CoreServices
 import Foundation
 
 // =============================================================================
@@ -13,7 +14,7 @@ import Foundation
 // 3. Window ceiling clamp below SketchyBar on primary display only.
 // 4. Native NotificationCenter AX observer: captures incoming system banners,
 //    stores 30-minute notification history in /tmp/sketchybar_notifications.json,
-//    triggers 5-second Dynamic Island toast, and cleanly dismisses native banners.
+//    animates a preview followed by a 7-second Dynamic Island capsule, and cleanly dismisses native banners.
 // =============================================================================
 
 let mouseClampMargin: CGFloat = 4.0
@@ -34,7 +35,7 @@ let ignoredActivateBundles: Set<String> = [
 
 let allPopups = [
     "deepseek_logo", "front_app", "weather", "dynamic_island",
-    "cpu_pct", "wifi", "tray.clash", "tray.wechat",
+    "cpu_pct", "wifi", "tray.clash", "tray.wechat", "tray.qq", "tray.wecom", "tray.feishu",
     "tray.aerospace", "tray.orbstack", "bluetooth", "volume",
     "battery", "clock"
 ]
@@ -51,14 +52,9 @@ struct NotifItem: Codable {
     var app: String
     var title: String
     var body: String
-}
-
-struct BannerState: Codable {
-    var id: String
-    var expiresAt: Double
-    var app: String
-    var title: String
-    var body: String
+    var bundleID: String?
+    var showAt: Double?
+    var expiresAt: Double?
 }
 
 var ncObserver: AXObserver?
@@ -392,6 +388,145 @@ func tryDismissBannerElement(_ elem: AXUIElement, depth: Int = 0) -> Bool {
     return false
 }
 
+// AX often combines the application and sender in its first description.
+func notificationContent(_ texts: [String]) -> (app: String, title: String, body: String) {
+    let fields = texts[0].components(separatedBy: CharacterSet(charactersIn: "，,"))
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    var app = fields.first ?? "通知"
+    var details = Array(texts.dropFirst())
+    if details.isEmpty {
+        guard fields.count > 1 else { return ("通知", texts[0], "") }
+        details = Array(fields.dropFirst())
+    }
+    let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "·:：-—"))
+    let first = details[0]
+    if !first.isEmpty, app.hasSuffix(first), app.count > first.count {
+        let prefix = app.dropLast(first.count)
+        if let last = prefix.unicodeScalars.last, separators.contains(last) {
+            app = String(prefix).trimmingCharacters(in: separators)
+        }
+    }
+    if appIDs[app] == nil, let source = appIDs.keys.filter({ app.hasPrefix($0 + " ") }).max(by: { $0.count < $1.count }) {
+        let sender = app.dropFirst(source.count).trimmingCharacters(in: separators)
+        if !sender.isEmpty && sender != details.first { details.insert(sender, at: 0) }
+        app = source
+    }
+    if details.first == app && details.count > 1 { details.removeFirst() }
+    let title = details.removeFirst()
+    var body = details.filter { $0 != title && $0 != app }.joined(separator: " · ")
+    for sep in ["：", ": "] where body.hasPrefix(title + sep) {
+        body = String(body.dropFirst(title.count + sep.count))
+    }
+    return (app, title, body)
+}
+
+// Spotlight provides the localized display names used in Notification Center,
+// including system apps whose bundle filename is in English.
+func installedApplications() -> [String: String] {
+    var names: [String: String] = [:]
+    for directory in ["/System/Applications", "/System/Applications/Utilities",
+                      "/Applications", NSHomeDirectory() + "/Applications"] {
+        let root = URL(fileURLWithPath: directory)
+        guard let apps = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { continue }
+        for url in apps where url.pathExtension == "app" {
+            guard let id = Bundle(url: url)?.bundleIdentifier else { continue }
+            names[url.deletingPathExtension().lastPathComponent] = id
+            if let md = MDItemCreate(nil, url.path as CFString),
+               let name = MDItemCopyAttribute(md, kMDItemDisplayName) as? String {
+                names[name] = id
+            }
+        }
+    }
+    return names
+}
+
+let appIDs = installedApplications()
+func localAppID(_ name: String) -> String? {
+    if let id = appIDs[name] { return id }
+    return NSWorkspace.shared.runningApplications.first { $0.localizedName == name }?.bundleIdentifier
+}
+
+let previewDuration = 1.8
+let capsuleDuration = 7.0
+var currentPreview: NSPanel?
+
+// A non-activating card above the current workspace. A new notification supersedes
+// the previous preview without stealing keyboard focus or dismissing other menus.
+func showPreview(_ item: NotifItem) {
+    guard let screen = NSScreen.screens.first else { return }
+    if let previous = currentPreview {
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.14
+            previous.animator().alphaValue = 0
+        }, completionHandler: { previous.orderOut(nil) })
+    }
+    let frame = NSRect(x: screen.frame.midX - 183, y: screen.frame.maxY - 126, width: 366, height: 68)
+    let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                        backing: .buffered, defer: false)
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.level = .popUpMenu
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    panel.ignoresMouseEvents = true
+    panel.hidesOnDeactivate = false
+    panel.hasShadow = true
+    let content = NSView(frame: NSRect(origin: .zero, size: frame.size))
+    content.wantsLayer = true
+    content.layer?.cornerRadius = 17
+    content.layer?.backgroundColor = NSColor(srgbRed: 0.035, green: 0.075, blue: 0.15, alpha: 0.97).cgColor
+    content.layer?.borderColor = NSColor(srgbRed: 0.49, green: 0.77, blue: 1, alpha: 0.65).cgColor
+    content.layer?.borderWidth = 1
+    panel.contentView = content
+    var left: CGFloat = 17
+    if let id = item.bundleID, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+        let icon = NSImageView(frame: NSRect(x: 12, y: 12, width: 44, height: 44))
+        icon.image = NSWorkspace.shared.icon(forFile: app.path)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        content.addSubview(icon)
+        left = 65
+    }
+    func label(_ text: String, y: CGFloat, font: NSFont, color: NSColor) {
+        let field = NSTextField(labelWithString: text)
+        field.frame = NSRect(x: left, y: y, width: frame.width - left - 16, height: 21)
+        field.font = font
+        field.textColor = color
+        field.lineBreakMode = .byTruncatingTail
+        content.addSubview(field)
+    }
+    let heading = item.body.isEmpty || item.app == item.title ? item.app : item.app + "  ·  " + item.title
+    label(heading == item.title && item.body.isEmpty ? "通知" : heading, y: 35, font: .systemFont(ofSize: 14, weight: .semibold),
+          color: NSColor(srgbRed: 0.55, green: 0.83, blue: 1, alpha: 1))
+    label(item.body.isEmpty ? item.title : item.body, y: 11, font: .systemFont(ofSize: 14), color: .white)
+
+    currentPreview = panel
+    let tucked = frame.offsetBy(dx: 0, dy: 28)
+    panel.setFrame(tucked, display: false)
+    panel.alphaValue = 0
+    panel.orderFrontRegardless()
+    func animate(to rect: NSRect, alpha: CGFloat) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.22
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            panel.animator().setFrame(rect, display: true)
+            panel.animator().alphaValue = alpha
+        }
+    }
+    animate(to: frame, alpha: 1)
+    DispatchQueue.main.asyncAfter(deadline: .now() + previewDuration - 0.22) {
+        guard currentPreview === panel else { return }
+        animate(to: tucked, alpha: 0)
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + previewDuration) {
+        guard currentPreview === panel else { return }
+        panel.orderOut(nil)
+        currentPreview = nil
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: dynamicIslandScript)
+        task.arguments = ["notify"]
+        try? task.run()
+    }
+}
+
 func recordNotification(app: String, title: String, body: String) {
     let now = Date().timeIntervalSince1970
     let sig = "\(app)|\(title)|\(body)"
@@ -402,12 +537,11 @@ func recordNotification(app: String, title: String, body: String) {
         return
     }
     recentNotifHashes[sig] = now
-    logMsg("CAPTURED NOTIF app=\(app) title=\(title)")
 
     let fmt = DateFormatter()
     fmt.dateFormat = "HH:mm"
     let timeStr = fmt.string(from: Date())
-    let id = "\(Int(now * 1000))"
+    let id = UUID().uuidString
 
     // Load existing 30-min notifications and prune older than 1800s
     var items: [NotifItem] = []
@@ -416,7 +550,8 @@ func recordNotification(app: String, title: String, body: String) {
         items = decoded.filter { now - $0.ts <= 1800.0 }
     }
 
-    let entry = NotifItem(id: id, ts: now, timeStr: timeStr, app: app, title: title, body: body)
+    var entry = NotifItem(id: id, ts: now, timeStr: timeStr, app: app, title: title, body: body,
+                          bundleID: localAppID(app) ?? "-")
     items.insert(entry, at: 0)
     if items.count > 20 { items = Array(items.prefix(20)) }
 
@@ -424,18 +559,20 @@ func recordNotification(app: String, title: String, body: String) {
         try? encoded.write(to: URL(fileURLWithPath: notifStorePath), options: .atomic)
     }
 
-    let banner = BannerState(id: id, expiresAt: now + 5.0, app: app, title: title, body: body)
-    if let bData = try? JSONEncoder().encode(banner) {
-        try? bData.write(to: URL(fileURLWithPath: notifBannerPath), options: .atomic)
+    let start = Date().timeIntervalSince1970 + previewDuration
+    entry.showAt = start
+    entry.expiresAt = start + capsuleDuration
+    if let data = try? JSONEncoder().encode(entry) {
+        try? data.write(to: URL(fileURLWithPath: notifBannerPath), options: .atomic)
     }
-
-    // Trigger Dynamic Island immediately
-    let task = Process()
-    task.launchPath = "/usr/bin/env"
-    task.arguments = ["bash", dynamicIslandScript, "notify"]
-    task.standardOutput = Pipe()
-    task.standardError = Pipe()
-    try? task.run()
+    showPreview(entry)
+    DispatchQueue.main.asyncAfter(deadline: .now() + previewDuration + capsuleDuration) {
+        let url = URL(fileURLWithPath: notifBannerPath)
+        guard let data = try? Data(contentsOf: url),
+              let banner = try? JSONDecoder().decode(NotifItem.self, from: data),
+              banner.id == id else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
 }
 
 func findBannerElements(_ elem: AXUIElement, depth: Int, out: inout [AXUIElement]) {
@@ -455,36 +592,13 @@ func findBannerElements(_ elem: AXUIElement, depth: Int, out: inout [AXUIElement
 }
 
 func processBannerElement(_ bannerElem: AXUIElement) {
+    // On the built-in display the island is hidden. Leave native banners alone.
+    guard CGDisplayIsBuiltin(CGMainDisplayID()) == 0 else { return }
     var texts: [String] = []
     collectBannerTexts(bannerElem, depth: 0, out: &texts)
     if texts.isEmpty { return }
 
-    // Parse texts cleanly: Sequoia AX summary often puts "AppName，Title, Body，来自iPhone" in texts[0]
-    let rawApp = texts[0]
-    let shortApp: String
-    if let range = rawApp.range(of: "，") ?? rawApp.range(of: ",") {
-        shortApp = String(rawApp[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
-    } else {
-        shortApp = rawApp
-    }
-
-    let app: String
-    let title: String
-    let body: String
-    if texts.count == 1 {
-        app = "通知"
-        title = texts[0]
-        body = ""
-    } else if texts.count == 2 {
-        app = shortApp.isEmpty ? texts[0] : shortApp
-        title = texts[1]
-        body = ""
-    } else {
-        app = shortApp.isEmpty ? texts[0] : shortApp
-        title = texts[1]
-        body = texts[2...].joined(separator: " · ")
-    }
-
+    let (app, title, body) = notificationContent(texts)
     recordNotification(app: app, title: title, body: body)
 
     // Dismiss the native top-right banner cleanly after capturing so it doesn't sit under SketchyBar
@@ -764,6 +878,11 @@ let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
 CFRunLoopAddSource(CFRunLoopGetCurrent(), runLoopSource, .commonModes)
 CGEvent.tapEnable(tap: tap, enable: true)
 
+// Keep the captured notification text private to this user.
+umask(0o077)
+let nsApp = NSApplication.shared
+nsApp.setActivationPolicy(.accessory)
+
 // Attach NotificationCenter AX observer + periodic lightweight scan (0.35s)
 // NOTE: AeroSpace workspace sync runs ONLY on explicit Dock clicks (leftMouseDown on Dock),
 //       never on didActivateApplicationNotification, to avoid workspace focus ping-pong loops!
@@ -782,9 +901,6 @@ let watchdog = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
 RunLoop.current.add(notifTimer, forMode: .common)
 RunLoop.current.add(monitorTimer, forMode: .common)
 RunLoop.current.add(watchdog, forMode: .common)
-
-let nsApp = NSApplication.shared
-nsApp.setActivationPolicy(.prohibited)
 
 clampFocusedWindowBelowBar()
 nsApp.run()

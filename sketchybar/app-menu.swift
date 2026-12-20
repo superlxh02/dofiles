@@ -7,6 +7,8 @@ import Foundation
 // (Zero native NSMenu UI — powers 100% DeepSeek Abyss frosted-glass drill-down)
 //
 // Usage:
+//   app-menu running                   -> Running application bundle IDs
+//   app-menu hide|quit <bundle>        -> Act on a running app without launching it
 //   app-menu list                      -> Frontmost app PID + top-level menus
 //   app-menu children <pid> <path>     -> Submenu items at dot path (e.g. "2" or "5.7")
 //   app-menu press <pid> <path>        -> Perform AXPress on target menu item
@@ -149,7 +151,15 @@ func pressItem(pid: pid_t, path: String) {
 
 // Entrypoint
 let args = CommandLine.arguments
-if args.count >= 2 && args[1] == "list" {
+if args.count == 2 && args[1] == "running" {
+    for app in NSWorkspace.shared.runningApplications {
+        if let id = app.bundleIdentifier, !app.isTerminated { print(id) }
+    }
+} else if args.count == 3 && ["hide", "quit"].contains(args[1]) {
+    for app in NSRunningApplication.runningApplications(withBundleIdentifier: args[2]) {
+        if args[1] == "hide" { app.hide() } else { app.terminate() }
+    }
+} else if args.count >= 2 && args[1] == "list" {
     listFrontmostMenus()
 } else if args.count >= 4 && args[1] == "children",
           let pid = pid_t(args[2]) {
@@ -158,6 +168,6 @@ if args.count >= 2 && args[1] == "list" {
           let pid = pid_t(args[2]) {
     pressItem(pid: pid, path: args[3])
 } else {
-    fputs("Usage: app-menu list | children <pid> <path> | press <pid> <path>\n", stderr)
+    fputs("Usage: app-menu running | hide <bundle> | quit <bundle> | list | children <pid> <path> | press <pid> <path>\n", stderr)
     exit(1)
 }

@@ -7,10 +7,11 @@
 #   * NO constant Duang bouncing during playback!
 #   * Exclusive Duang-Duang elastic spring animation ONLY on click open / click close!
 # - Native Notification Capture (via menubar-guard AXObserver):
-#   * Incoming notification displays for 5 seconds, then hides/collapses
+#   * Animated preview, 7-second capsule, then notification history
 #   * Clicking the center capsule opens the unified drawer (Music + 30-min Notifications)
 # =============================================================================
 
+umask 077
 export LC_ALL=en_US.UTF-8
 export LANG=en_US.UTF-8
 
@@ -31,7 +32,6 @@ HOVER_FILE="/tmp/sketchybar_island_hover"
 CLICK_ANIM_FILE="/tmp/sketchybar_island_click_anim"
 LAST_CLICK_FILE="/tmp/sketchybar_island_last_click"
 ANIM_PID_FILE="/tmp/sketchybar_island_anim.pid"
-TOAST_PID_FILE="/tmp/sketchybar_island_toast.pid"
 NOTIF_STORE="/tmp/sketchybar_notifications.json"
 NOTIF_BANNER="/tmp/sketchybar_notif_banner.json"
 NOTIF_TTL=1800
@@ -104,39 +104,35 @@ prune_and_count_notifs() {
     echo "${new_cnt:-0}"
 }
 
-# Prints "<id>\t<formatted_text>" if an unexpired 5s banner exists, returns 1 otherwise
-read_active_banner() {
-    [ -s "$NOTIF_BANNER" ] || return 1
-    local now
-    now=$(date +%s)
-    local line
-    line=$(jq -r --argjson now "$now" '
-        if ((.expiresAt // 0) > $now) then
-            [(.id // ""), (.app // "通知"), (.title // ""), (.body // "")] | @tsv
-        else
-            empty
-        end
-    ' "$NOTIF_BANNER" 2>/dev/null || true)
+# One formatter for both the live capsule and the history rows. Also read
+# older records whose AX app field still includes the sender.
+notification_rows() {
+    jq -r --arg mode "$1" '
+        (if $mode == "history" then .[:8][]
+         else select(.expiresAt > now) end)
+        | (.title // "") as $title
+        | (.app // "通知" | if $title != "" then rtrimstr(" " + $title) else . end) as $app
+        | (.bundleID // ({"微信":"com.tencent.xinWeChat","QQ":"com.tencent.qq",
+             "企业微信":"com.tencent.WeWorkMac","飞书":"com.bytedance.macos.feishu"}[$app]) // "-") as $bundle
+        | ([$app | select(. != "通知" and . != $title)] + [$title] | map(select(length>0)) | join(" · ")) as $heading
+        | (if $mode == "history" then ("  ·  " + .timeStr) else "" end) as $time
+        | (if (.body // "") != "" and .body != $title then " — " + .body else "" end) as $body
+        | (if $mode == "history" then 40 else 28 end) as $limit
+        | ($limit - ($time | length)) as $available
+        | ($heading + $body | if length > $available then .[:$available-1] + "…" else . end) as $message
+        | ($message + $time) as $text
+        | [.id, $bundle, (if $mode != "history" and (.showAt // 0) > now then "" else $text end)] | @tsv
+    ' "$2" 2>/dev/null
+}
 
-    if [ -z "$line" ]; then
-        rm -f "$NOTIF_BANNER"
-        return 1
+# Reset the image on every reused row, including iPhone-only notifications.
+notification_icon() {
+    if [[ "$1" =~ ^[a-zA-Z0-9_-]+[.][a-zA-Z0-9._-]+$ ]]; then
+        notif_icon=(icon=" " icon.background.image="app.$1" icon.background.image.scale=0.80 icon.background.image.padding_left=8 icon.padding_right=13
+                    icon.background.image.drawing=on icon.background.drawing=on)
+    else
+        notif_icon=(icon="󰂚" icon.padding_right=8 icon.background.image.drawing=off icon.background.drawing=off)
     fi
-
-    local bid bapp btitle bbody btext
-    IFS=$'\t' read -r bid bapp btitle bbody <<< "$line"
-    btext="$btitle"
-    if [ -n "$bapp" ] && [ "$bapp" != "通知" ] && [ "$bapp" != "$btitle" ]; then
-        btext="${bapp} · ${btitle}"
-    fi
-    if [ -n "$bbody" ]; then
-        btext="${btext}：${bbody}"
-    fi
-    if [ "${#btext}" -gt 28 ]; then
-        btext="${btext:0:27}…"
-    fi
-    printf '%s\t%s' "$bid" "$btext"
-    return 0
 }
 
 # Refresh 30-min notification section inside popup.dynamic_island in ONE atomic call
@@ -162,35 +158,25 @@ refresh_notif_popup() {
     local idx=0
     if [ "$cnt" -gt 0 ] 2>/dev/null && [ -s "$NOTIF_STORE" ]; then
         args+=(--set island.pop.nempty drawing=off)
-        while IFS=$'\t' read -r nid ntime napp ntitle nbody; do
+        while IFS=$'\t' read -r nid bundle full_label; do
             [ -z "$nid" ] && continue
             idx=$((idx + 1))
             [ "$idx" -gt 8 ] && break
 
-            local row_text="$ntitle"
-            if [ -n "$napp" ] && [ "$napp" != "通知" ] && [ "$napp" != "$ntitle" ]; then
-                row_text="${napp} · ${ntitle}"
-            fi
-            if [ -n "$nbody" ]; then
-                row_text="${row_text} — ${nbody}"
-            fi
-            local full_label="${ntime}  ${row_text}"
-            if [ "${#full_label}" -gt 40 ]; then
-                full_label="${full_label:0:39}…"
-            fi
-
+            local notif_icon=()
+            notification_icon "$bundle"
             local safe_id
             safe_id=$(printf '%s' "$nid" | tr -cd '0-9A-Za-z_-')
             args+=(
                 --set "island.pop.n${idx}"
                     drawing=on
-                    icon="󰂚"
+                    "${notif_icon[@]}"
                     icon.color="$WARM_PEARL"
                     label="$full_label"
                     label.color="$PEARL_WHITE"
                     click_script="$CONFIG_DIR/plugins/dynamic_island.sh clear_one '${safe_id}'"
             )
-        done < <(jq -r '.[0:8][] | [(.id // ""), (.timeStr // ""), (.app // "通知"), (.title // ""), (.body // "")] | @tsv' "$NOTIF_STORE" 2>/dev/null)
+        done < <(notification_rows history "$NOTIF_STORE")
 
         args+=(
             --set island.pop.nclear
@@ -223,33 +209,6 @@ set_media_popup_visible() {
             --set island.pop.play drawing=off \
             --set island.pop.next drawing=off
     fi
-}
-
-# Smooth calm appear/update (NO aggressive Duang bouncing during playback!)
-smooth_island_show() {
-    local icon="$1"
-    local icon_col="$2"
-    local title="$3"
-    local rest_h="$4"
-    local rest_r="$5"
-    local rest_bg="${6:-0xec0c1a36}"
-    local rest_border="${7:-0xbb7cc4ff}"
-
-    sketchybar --animate sin 10 --set dynamic_island \
-        display=1 \
-        drawing=on \
-        y_offset=0 \
-        icon="$icon" \
-        icon.color="$icon_col" \
-        label="$title" \
-        label.drawing=on \
-        background.height="$rest_h" \
-        background.corner_radius="$rest_r" \
-        background.border_width=1 \
-        icon.padding_left=14 \
-        label.padding_right=14 \
-        background.color="$rest_bg" \
-        background.border_color="$rest_border"
 }
 
 # Exclusive DUANG-DUANG elastic spring animation when CLICKING to OPEN popup!
@@ -348,43 +307,65 @@ duang_click_close() {
     rm -f "$CLICK_ANIM_FILE"
 }
 
-# Smooth split-pill 5s notification toast beside music (no jarring jump)
-show_toast_pill() {
-    local text="$1"
-    sketchybar --set dynamic_island_toast \
-        display=1 \
-        drawing=on \
-        y_offset=0 \
-        icon="󰂚" \
-        icon.color="$WARM_PEARL" \
-        label="$text" \
-        background.height=24 \
-        background.corner_radius=12 \
-        icon.padding_left=8 \
-        label.padding_right=8 \
-        background.color=0xf0112446 \
-        background.border_color=0xddffd699
-
-    sketchybar --animate sin 10 --set dynamic_island_toast \
-        background.height=32 \
-        background.corner_radius=16 \
-        icon.padding_left=12 \
-        label.padding_right=12 \
-        background.border_width=1 \
-        background.border_color=0xeeffe2a8
+# Use the media pill's neighbor only while a player owns the center.
+show_toast() {
+    local target="$1" bid="$2" bundle="$3" text="$4" key="$1|$2"
+    local notif_icon=()
+    if [ "$(cat "$TOAST_STATE_FILE" 2>/dev/null)" = "$key" ]; then return; fi
+    printf '%s' "$key" > "$TOAST_STATE_FILE"
+    if [ "$target" = dynamic_island ]; then
+        printf 'notif_toast|%s' "$bid" > "$STATE_FILE"
+    fi
+    notification_icon "$bundle"
+    sketchybar --set "$target" drawing=on y_offset=-7 label="$text" label.drawing=on \
+        "${notif_icon[@]}" icon.font="$FONT_ICON:Bold:14.0" icon.color="$WARM_PEARL" \
+        icon.padding_left=6 label.padding_right=6 label.color=0x00f4f8ff \
+        background.height=22 background.corner_radius=11 background.color=0x40091326 \
+        background.border_width=1 background.border_color=0x007cc4ff
+    sketchybar --animate tanh 13 --set "$target" y_offset=0 label.color="$PEARL_WHITE" \
+        icon.padding_left=13 label.padding_right=14 background.height=34 background.corner_radius=17 \
+        background.color=0xf0112446 background.border_color=0xddffd699
 }
 
 hide_toast() {
-    if [ -f "$TOAST_STATE_FILE" ]; then
-        rm -f "$TOAST_STATE_FILE"
-        sketchybar --animate sin 8 --set dynamic_island_toast \
-            background.height=16 \
-            icon.padding_left=4 \
-            label.padding_right=4 \
-            drawing=off
+    local key target
+    [ -f "$TOAST_STATE_FILE" ] || return 0
+    key=$(<"$TOAST_STATE_FILE")
+    target="${key%%|*}"
+    case "$target" in dynamic_island|dynamic_island_toast) ;; *) return 0 ;; esac
+    sketchybar --animate sin 11 --set "$target" y_offset=6 \
+        icon.padding_left=4 label.padding_right=4 background.height=18 background.corner_radius=9 \
+        label.color=0x00f4f8ff background.color=0x40091326 background.border_color=0x007cc4ff
+    sleep 0.20
+    # A newer arrival may have taken over this item during the exit animation.
+    [ "$(cat "$TOAST_STATE_FILE" 2>/dev/null)" = "$key" ] || return 0
+    rm -f "$TOAST_STATE_FILE"
+    if [ "$target" = dynamic_island_toast ]; then
+        sketchybar --set "$target" drawing=off label="" icon.background.image.drawing=off
     else
-        sketchybar --set dynamic_island_toast drawing=off
+        sketchybar --set "$target" icon.background.image.drawing=off icon.background.drawing=off \
+            icon="󰂚" icon.padding_right=8 label="" label.color="$PEARL_WHITE" y_offset=0
     fi
+}
+
+sync_toast() {
+    local target="$1" bid bundle text previous
+    if [ -f "$TOAST_STATE_FILE" ]; then previous=$(<"$TOAST_STATE_FILE"); fi
+    if [ -s "$NOTIF_BANNER" ]; then
+        IFS=$'\t' read -r bid bundle text < <(notification_rows banner "$NOTIF_BANNER")
+    fi
+    if [ -n "$previous" ] && [ "$previous" != "$target|$bid" ]; then
+        hide_toast
+        previous=""
+    fi
+    [ -n "$bid" ] || return 1
+    # The guard owns the initial floating preview. Keep the previous state until it folds.
+    if [ -n "$text" ]; then
+        show_toast "$target" "$bid" "$bundle" "$text"
+    elif [ -z "$previous" ] && [ -f "$STATE_FILE" ]; then
+        return 1
+    fi
+    return 0
 }
 
 show_notif_mini_pill() {
@@ -393,7 +374,6 @@ show_notif_mini_pill() {
     [ -f "$STATE_FILE" ] && cur_state=$(cat "$STATE_FILE" 2>/dev/null || true)
     local target_state="notif_badge|${cnt}"
 
-    hide_toast
     if [ "$cur_state" = "$target_state" ] && [ ! -f "$HOVER_FILE" ]; then
         return
     fi
@@ -570,21 +550,14 @@ hide_island() {
     hide_toast
     if [ -f "$STATE_FILE" ]; then
         rm -f "$STATE_FILE"
-        if [ -f "$CLICK_ANIM_FILE" ]; then
-            :
-        elif is_popup_open; then
-            rm -f "$POPUP_STATE_FILE"
-        fi
-        sketchybar --animate sin 10 --set dynamic_island \
-            y_offset=0 \
-            background.height=14 \
-            icon.padding_left=4 \
-            label.padding_right=4 \
-            popup.drawing=off \
-            drawing=off
-    else
-        sketchybar --set dynamic_island popup.drawing=off drawing=off
+        if is_popup_open; then rm -f "$POPUP_STATE_FILE"; fi
+        sketchybar --set dynamic_island popup.drawing=off \
+            --animate sin 10 --set dynamic_island y_offset=6 background.height=14 \
+                icon.padding_left=4 label.padding_right=4
+        sleep 0.18
+        [ ! -f "$STATE_FILE" ] || return 0
     fi
+    sketchybar --set dynamic_island popup.drawing=off drawing=off
 }
 
 # Smooth ~2.2 FPS marquee scrolling + Aurora color-shifting border + gentle frame wave!
@@ -640,46 +613,6 @@ animate_playing_ambient() {
         [ "$step" -lt 1 ] && sleep 0.42
     done
     rm -f "$ANIM_PID_FILE"
-}
-
-schedule_toast_expiry() {
-    if [ -f "$TOAST_PID_FILE" ]; then
-        local old_tpid
-        old_tpid=$(cat "$TOAST_PID_FILE" 2>/dev/null || true)
-        [ -n "$old_tpid" ] && kill "$old_tpid" 2>/dev/null || true
-    fi
-    (
-        sleep 5.2
-        "$CONFIG_DIR/plugins/dynamic_island.sh" expire_toast
-    ) >/dev/null 2>&1 &
-    printf '%s' "$!" > "$TOAST_PID_FILE"
-}
-
-handle_notify() {
-    refresh_notif_popup
-    if is_main_display_builtin 0; then
-        return
-    fi
-
-    local banner_line bid btext
-    banner_line=$(read_active_banner) || return
-    IFS=$'\t' read -r bid btext <<< "$banner_line"
-    [ -z "$btext" ] && return
-
-    schedule_toast_expiry
-
-    # Music ALWAYS owns top priority on the primary pill!
-    if [ -f "$MEDIA_ACTIVE_FILE" ]; then
-        printf '%s' "$bid" > "$TOAST_STATE_FILE"
-        show_toast_pill "$btext"
-    else
-        stop_prev_anim
-        hide_toast
-        set_media_popup_visible off
-        printf 'notif_toast|%s' "$bid" > "$STATE_FILE"
-        sketchybar --set dynamic_island icon.font="$FONT_ICON:Bold:15.0"
-        smooth_island_show "󰂚" "$WARM_PEARL" "$btext" 34 17 0xf0112446 0xddffd699
-    fi
 }
 
 update_island() {
@@ -787,19 +720,7 @@ update_island() {
             fi
         fi
 
-        # Sync split-pill 5s notification toast
-        local banner_line bid btext
-        if banner_line=$(read_active_banner); then
-            IFS=$'\t' read -r bid btext <<< "$banner_line"
-            local prev_toast_id=""
-            [ -f "$TOAST_STATE_FILE" ] && prev_toast_id=$(cat "$TOAST_STATE_FILE" 2>/dev/null || true)
-            if [ "$bid" != "$prev_toast_id" ] && [ -n "$btext" ]; then
-                printf '%s' "$bid" > "$TOAST_STATE_FILE"
-                show_toast_pill "$btext" &
-            fi
-        else
-            hide_toast
-        fi
+        sync_toast dynamic_island_toast
 
         # Ensure visibility & hit-rect are cleanly registered BEFORE starting ambient animations!
         if [ "$title" != "$prev_title" ] || [ "$prev_kind" != "media" ]; then
@@ -851,26 +772,13 @@ update_island() {
     fi
 
     # -------------------------------------------------------------------------
-    # BRANCH B: NO MEDIA PLAYING -> 5s NOTIFICATION TOAST OR 30-MIN MINI BADGE
+    # BRANCH B: NO MEDIA PLAYING -> NOTIFICATION TOAST OR 30-MIN MINI BADGE
     # -------------------------------------------------------------------------
     if [ -f "$MEDIA_ACTIVE_FILE" ]; then
         rm -f "$MEDIA_ACTIVE_FILE" "$MARQUEE_FILE"
         set_media_popup_visible off
     fi
-    hide_toast
-
-    local banner_line bid btext
-    if banner_line=$(read_active_banner); then
-        IFS=$'\t' read -r bid btext <<< "$banner_line"
-        local cur_state=""
-        [ -f "$STATE_FILE" ] && cur_state=$(cat "$STATE_FILE" 2>/dev/null || true)
-        if [ "$cur_state" != "notif_toast|${bid}" ] && [ -n "$btext" ]; then
-            printf 'notif_toast|%s' "$bid" > "$STATE_FILE"
-            sketchybar --set dynamic_island icon.font="$FONT_ICON:Bold:15.0"
-            smooth_island_show "󰂚" "$WARM_PEARL" "$btext" 34 17 0xf0112446 0xddffd699
-        fi
-        return
-    fi
+    sync_toast dynamic_island && return
 
     local cnt
     cnt=$(prune_and_count_notifs)
@@ -890,17 +798,13 @@ case "$1" in
         exit 0
         ;;
     "notify")
-        handle_notify
-        exit 0
-        ;;
-    "expire_toast")
-        if read_active_banner >/dev/null 2>&1; then
-            exit 0
-        fi
-        hide_toast
         refresh_notif_popup
-        if [ ! -f "$MEDIA_ACTIVE_FILE" ]; then
-            update_island 0
+        if ! is_main_display_builtin 0; then
+            if [ -f "$MEDIA_ACTIVE_FILE" ]; then
+                sync_toast dynamic_island_toast
+            else
+                sync_toast dynamic_island
+            fi
         fi
         exit 0
         ;;
@@ -951,7 +855,7 @@ case "$1" in
         if [ ! -f "$MEDIA_ACTIVE_FILE" ] && [ "${rem:-0}" -eq 0 ] 2>/dev/null; then
             rm -f "$POPUP_STATE_FILE"
             hide_island
-        elif [ ! -f "$MEDIA_ACTIVE_FILE" ]; then
+        elif [ ! -f "$MEDIA_ACTIVE_FILE" ] && [ ! -f "$TOAST_STATE_FILE" ]; then
             show_notif_mini_pill "$rem"
         fi
         exit 0

@@ -343,7 +343,7 @@ sketchybar --add item dynamic_island center \
         script="$PLUGIN_DIR/dynamic_island.sh" \
     --subscribe dynamic_island mouse.entered mouse.exited mouse.exited.global
 
-# Split-Pill 5s Notification Toast (only shown beside music when media holds top priority)
+# Split-Pill 7s Notification Toast (only shown beside music when media holds top priority)
 sketchybar --add item dynamic_island_toast center \
     --set dynamic_island_toast \
         display=1 \
@@ -634,7 +634,7 @@ sketchybar --add item right_gap1 right \
     --set right_gap1 width=8 icon.drawing=off label.drawing=off padding_left=0 padding_right=0
 
 # =============================================================================
-# 7B. RIGHT TRAY ISLAND — Dynamic Running App Icons (Clash · WeChat · AeroSpace · OrbStack)
+# 7B. RIGHT TRAY ISLAND — Dynamic Running App Icons (Clash · Messaging · AeroSpace · OrbStack)
 #     Only shows icons for apps that are currently running; hides automatically when quit
 # =============================================================================
 sketchybar --add item tray_observer right \
@@ -674,16 +674,24 @@ sketchybar --add item tray.orbstack right \
 
 sketchybar \
     --add item orb.pop.status popup.tray.orbstack \
-    --set orb.pop.status icon=":orbstack:" icon.font="$FONT_APP:Regular:15.0" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
-        label="OrbStack · 运行中" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --set orb.pop.status icon="󰆧" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="OrbStack" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 \
+        click_script="$PLUGIN_DIR/tray_apps.sh orb refresh" \
     --add item orb.pop.open popup.tray.orbstack \
     --set orb.pop.open icon="󰏌" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
-        label="打开 OrbStack" label.padding_right=14 background.height=28 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.orbstack popup.drawing=off; open -a OrbStack" \
+        label="打开 OrbStack" label.padding_right=14 click_script="$PLUGIN_DIR/tray_apps.sh orb open" \
+    --add item orb.pop.containers popup.tray.orbstack \
+    --set orb.pop.containers icon="󰡨" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="Docker 容器" label.padding_right=14 click_script="$PLUGIN_DIR/tray_apps.sh orb containers" \
+    --add item orb.pop.machines popup.tray.orbstack \
+    --set orb.pop.machines icon="󰌽" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="Linux 实例" label.padding_right=14 click_script="$PLUGIN_DIR/tray_apps.sh orb machines" \
+    --add item orb.pop.top popup.tray.orbstack \
+    --set orb.pop.top icon="󰓅" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+        label="实时资源监控" label.padding_right=14 click_script="$PLUGIN_DIR/tray_apps.sh orb top" \
     --add item orb.pop.quit popup.tray.orbstack \
     --set orb.pop.quit icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
-        label="退出 OrbStack" label.padding_right=14 background.height=28 \
-        click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.orbstack popup.drawing=off; osascript -e 'quit app \"OrbStack\"'"
+        label="退出 OrbStack" label.padding_right=14 click_script="$PLUGIN_DIR/tray_apps.sh orb quit"
 
 sketchybar --add item tray.aerospace right \
     --set tray.aerospace \
@@ -735,6 +743,29 @@ AERO_POP_ARGS+=(
         click_script="rm -f /tmp/sketchybar_open_popup; sketchybar --set tray.aerospace popup.drawing=off; osascript -e 'quit app \"AeroSpace\"'"
 )
 sketchybar "${AERO_POP_ARGS[@]}"
+
+# Native app icons are resolved by bundle ID. Leave missing apps hidden.
+for app in "${CHAT_APPS[@]}"; do
+    chat_app_info "$app"
+    sketchybar --add item "tray.$app" right \
+        --set "tray.$app" drawing=off icon.drawing=off label.drawing=off width=26 \
+            padding_left=2 padding_right=2 popup.align=right \
+            background.drawing=on background.color="$TRANSPARENT" \
+            script="$PLUGIN_DIR/tray_apps.sh" \
+        --subscribe "tray.$app" mouse.clicked mouse.entered mouse.exited mouse.exited.global \
+        --add item "$app.pop.open" "popup.tray.$app" \
+        --set "$app.pop.open" icon="󰏌" icon.color="$MINT_GREEN" icon.padding_left=12 icon.padding_right=8 \
+            label="打开 / 切换到$chat_title" label.padding_right=14 \
+            click_script="$PLUGIN_DIR/tray_apps.sh chat $app open" \
+        --add item "$app.pop.hide" "popup.tray.$app" \
+        --set "$app.pop.hide" icon="󰛀" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+            label="隐藏${chat_title}窗口" label.padding_right=14 \
+            click_script="$PLUGIN_DIR/tray_apps.sh chat $app hide" \
+        --add item "$app.pop.quit" "popup.tray.$app" \
+        --set "$app.pop.quit" icon="󰅖" icon.color="$CORAL_ROSE" icon.padding_left=12 icon.padding_right=8 \
+            label="退出$chat_title" label.padding_right=14 \
+            click_script="$PLUGIN_DIR/tray_apps.sh chat $app quit"
+done
 
 sketchybar --add item tray.wechat right \
     --set tray.wechat \
@@ -820,7 +851,7 @@ sketchybar --add item tray.pad_l right \
         padding_left=0 \
         padding_right=0
 
-sketchybar --add bracket tray_island tray.pad_l tray.clash tray.wechat tray.aerospace tray.orbstack tray.pad_r \
+sketchybar --add bracket tray_island tray.pad_l tray.clash tray.wechat tray.feishu tray.wecom tray.qq tray.aerospace tray.orbstack tray.pad_r \
     --set tray_island \
         background.drawing=off \
         background.color="$ISLAND_BG" \

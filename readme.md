@@ -41,7 +41,7 @@ bash scripts/sync.sh push --reload
 | 目录 | 软件 | 核心内容 |
 |---|---|---|
 | [aerospace/](aerospace/) | **AeroSpace** | 平铺窗口配置 `.aerospace.toml`、数字工作区脚本，以及 `center-window.swift`（`Alt+Ctrl+C` 三档居中循环：中 `74%×84%` → 小 `56%×67%` → 大 `88%×92%`） |
-| [sketchybar/](sketchybar/) | **SketchyBar** | DeepSeek Abyss 悬浮毛玻璃顶栏（仅主屏显示，`sketchybarrc`、`colors.sh`、`menubar-guard.swift`、`icons/` 原版图标及全部 `plugins/`）：动态托盘（Clash / 微信 / AeroSpace 工作区角标与下拉切换 / OrbStack，仅运行时显示）、外接主屏居中灵动岛（多帧弹簧动效 + 4.5fps 律动波形）、原生蓝牙扫描/配对/连接控制中心、CPU 波形图、网速、天气、音量滑块、月历 |
+| [sketchybar/](sketchybar/) | **SketchyBar** | DeepSeek Abyss 悬浮毛玻璃顶栏（仅主屏显示，`sketchybarrc`、`colors.sh`、`menubar-guard.swift`、`icons/` 原版图标及全部 `plugins/`）：动态托盘（Clash / 微信 / 飞书 / 企业微信 / QQ / AeroSpace 工作区角标与下拉切换 / OrbStack，仅运行时显示）、外接主屏居中灵动岛（多帧弹簧动效 + 4.5fps 律动波形）、原生蓝牙扫描/配对/连接控制中心、CPU 波形图、网速、天气、音量滑块、月历 |
 | [vicinae/](vicinae/) | **Vicinae** | 原生启动器配置（纯系统毛玻璃 `material: blur` + `opacity: 0.0`）与定制冰蓝主题 `themes/deepseek-abyss.toml` |
 | [clash/](clash/) | **Clash Verge Rev** | 全局扩展脚本 `Script.js`（聚合魔戒与红杏云双订阅 + 三组自动测速地区组），联动 `sketchybar/plugins/clash_smart.sh` 按 Antigravity / ChatGPT 运行状态自动切节点与 TUN 开关 |
 
@@ -91,7 +91,7 @@ bash scripts/sync.sh push --reload
 | `tmux/.tmux.conf` | `~/.tmux.conf` |
 | `aerospace/.aerospace.toml` | `~/.aerospace.toml` |
 | `aerospace/assign-numeric-workspace.sh`、`center-window.swift` | `~/.config/aerospace/`（自动编译 `center-window`） |
-| `sketchybar/*`（含 `plugins/`、`icons/`、`menubar-guard.swift`） | `~/.config/sketchybar/`（自动编译 `menubar-guard`） |
+| `sketchybar/*`（含 `plugins/`、`icons/`、`menubar-guard.swift`） | `~/.config/sketchybar/`（自动编译 `menubar-guard` 和 `app-menu`） |
 | `vicinae/settings.json` | `~/.config/vicinae/settings.json` |
 | `vicinae/themes/deepseek-abyss.toml` | `~/.local/share/vicinae/themes/deepseek-abyss.toml` |
 | `nvim/lua/**`（除 `readme.md`） | `~/.config/nvim/lua/` 对应路径 |
@@ -129,6 +129,13 @@ chsh -s "$(brew --prefix)/bin/fish"
 # 首次打开 Neovim 后可按需同步插件与 LSP
 # :Lazy sync / :MasonToolsInstallSync / :checkhealth
 ```
+
+### SketchyBar 通知与托盘
+
+- 外接主屏上的通知卡片滑入后停留约 1.8 秒，随后在胶囊显示约 7 秒。播放音乐时通知显示在歌曲旁边。点击中央胶囊可查看最近 30 分钟内的通知。接连收到多条消息时，最新消息优先展示，之前的消息保留在历史中。
+- 通知使用本机应用图标。仅在 iPhone 上安装的应用不显示专属图标。使用内建屏作为主屏时保留 macOS 原生通知。
+- QQ、企业微信和飞书运行时才显示托盘图标。点击图标可切换到对应工作区、隐藏窗口或退出。微信沿用左键打开、右键显示菜单的操作。
+- 点击 OrbStack 图标查看运行状态，点击标题刷新数量。容器列表、Linux 实例列表和实时监控会在 Kitty 中打开。容器列表使用 `orbstack` Docker 上下文。
 
 ### SketchyBar 多屏弹窗
 

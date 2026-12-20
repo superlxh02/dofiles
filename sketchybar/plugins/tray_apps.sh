@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Dynamic Tray Island — Clash · WeChat · AeroSpace · OrbStack
+# Dynamic Tray Island — Clash · Messaging · AeroSpace · OrbStack
 # Shows icons ONLY for apps that are currently running; hides when not running
 # =============================================================================
 
@@ -65,6 +65,21 @@ update_tray() {
         args+=(--set tray.wechat drawing=off popup.drawing=off)
     fi
 
+    local app running current
+    running=$("$CONFIG_DIR/app-menu" running)
+    current=$(cat "$POPUP_STATE_FILE" 2>/dev/null)
+    for app in "${CHAT_APPS[@]}"; do
+        chat_app_info "$app"
+        if grep -Fxq "$chat_bundle" <<< "$running"; then
+            any=1
+            args+=(--set "tray.$app" drawing=on background.image="app.$chat_bundle"
+                background.image.scale=0.74 background.image.drawing=on)
+        else
+            args+=(--set "tray.$app" drawing=off popup.drawing=off)
+            if [ "$current" = "tray.$app" ]; then rm -f "$POPUP_STATE_FILE"; fi
+        fi
+    done
+
     # 3. AeroSpace (shows focused workspace badge like native AeroSpace menu bar icon)
     if pgrep -x "AeroSpace" >/dev/null 2>&1; then
         any=1
@@ -82,6 +97,7 @@ update_tray() {
         args+=(--set tray.orbstack drawing=on)
     else
         args+=(--set tray.orbstack drawing=off popup.drawing=off)
+        if [ "$current" = "tray.orbstack" ]; then rm -f "$POPUP_STATE_FILE"; fi
     fi
 
     # Show/hide outer island bracket and spacers cleanly
@@ -154,16 +170,41 @@ refresh_clash_popup() {
     fi
 }
 
+focus_app() {
+    local bundle="$1" window
+    window=$(aerospace list-windows --all --format '%{window-id}|%{app-bundle-id}' 2>/dev/null |
+        awk -F'|' -v id="$bundle" '$2 == id {print $1; exit}')
+    if [ -n "$window" ] && aerospace focus --window-id "$window" 2>/dev/null; then return; fi
+    open -b "$bundle"
+}
+
 refresh_orb_popup() {
-    local status_str="OrbStack · 运行中"
-    if command -v orb >/dev/null 2>&1; then
-        local vm_cnt
-        vm_cnt=$(orb list -q 2>/dev/null | grep -c . || true)
-        if [ -n "$vm_cnt" ] && [ "$vm_cnt" -gt 0 ] 2>/dev/null; then
-            status_str="OrbStack · ${vm_cnt} 台 Linux 实例"
+    local status="未启动" machines="Linux 实例" containers="Docker 容器" ids
+    if orbctl status >/dev/null 2>&1; then
+        status="运行中"
+        if ids=$(orbctl list -rq 2>/dev/null); then
+            machines+="  ·  $(printf '%s\n' "$ids" | awk 'NF {n++} END {print n+0}') 台运行中"
         fi
+        if ids=$(docker --context orbstack ps -q 2>/dev/null); then
+            containers+="  ·  $(printf '%s\n' "$ids" | awk 'NF {n++} END {print n+0}') 个运行中"
+        fi
+    elif ! command -v orbctl >/dev/null; then
+        status="未安装命令行工具"
     fi
-    sketchybar --set orb.pop.status label="$status_str"
+    sketchybar --set orb.pop.status label="OrbStack · $status  ⟳" \
+        --set orb.pop.machines label="$machines" --set orb.pop.containers label="$containers"
+}
+
+orb_action() {
+    if [ "$1" = refresh ]; then refresh_orb_popup; return; fi
+    close_all_popups
+    case "$1" in
+        open) focus_app dev.kdrag0n.MacVirt ;;
+        quit) "$CONFIG_DIR/app-menu" quit dev.kdrag0n.MacVirt ;;
+        top) open -na kitty --args --title "OrbStack · 资源监控" "$(command -v orbctl)" top ;;
+        machines) open -na kitty --args --hold --title "OrbStack · Linux" "$(command -v orbctl)" list ;;
+        containers) open -na kitty --args --hold --title "OrbStack · Docker" "$(command -v docker)" --context orbstack ps -a ;;
+    esac
 }
 
 set_clash_mode() {
@@ -244,7 +285,20 @@ case "$1" in
     "prewarm")
         refresh_clash_popup
         refresh_aerospace_popup
-        refresh_orb_popup
+        if pgrep -x OrbStack >/dev/null; then refresh_orb_popup; fi
+        exit 0
+        ;;
+    "chat")
+        chat_app_info "$2" || exit 1
+        close_all_popups
+        case "$3" in
+            open) focus_app "$chat_bundle" ;;
+            hide|quit) "$CONFIG_DIR/app-menu" "$3" "$chat_bundle" ;;
+        esac
+        exit 0
+        ;;
+    "orb")
+        orb_action "$2"
         exit 0
         ;;
     "clash_mode")
@@ -292,12 +346,8 @@ case "$SENDER" in
             "tray.aerospace")
                 toggle_popup "tray.aerospace"
                 ;;
-            "tray.orbstack")
-                if [ "$BUTTON" = "right" ]; then
-                    toggle_popup "tray.orbstack"
-                else
-                    open -a "OrbStack"
-                fi
+            "tray.orbstack"|"tray.qq"|"tray.wecom"|"tray.feishu")
+                toggle_popup "$NAME"
                 ;;
         esac
         ;;

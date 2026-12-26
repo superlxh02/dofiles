@@ -45,6 +45,34 @@ vim.api.nvim_create_autocmd({ "VimLeave", "VimSuspend", "FocusLost" }, {
   callback = function() set_kitty_nvim_var(false) end,
 })
 
+-- Auto-switch macOS input source back to ABC English when leaving Insert/Cmdline
+-- or returning to Neovim in Normal mode (uses macism, with fallback to our im-switch).
+local DEFAULT_IM = "com.apple.keylayout.ABC"
+local function switch_to_english_im()
+  if vim.fn.has "mac" ~= 1 or #vim.api.nvim_list_uis() == 0 then return end
+  if vim.fn.executable "macism" == 1 then
+    vim.system({ "macism", DEFAULT_IM })
+  else
+    local fallback = vim.fn.expand "~/.config/sketchybar/im-switch"
+    if vim.fn.executable(fallback) == 1 then
+      vim.system({ fallback, "set", DEFAULT_IM })
+    end
+  end
+end
+
+local im_grp = vim.api.nvim_create_augroup("AutoEnglishInputMethod", { clear = true })
+vim.api.nvim_create_autocmd({ "VimEnter", "InsertLeave", "CmdlineLeave" }, {
+  group = im_grp,
+  callback = switch_to_english_im,
+})
+vim.api.nvim_create_autocmd("FocusGained", {
+  group = im_grp,
+  callback = function()
+    local m = vim.api.nvim_get_mode().mode
+    if m ~= "i" and m ~= "R" and m ~= "c" then switch_to_english_im() end
+  end,
+})
+
 local function bottom_panel_height()
   return math.max(6, math.floor(vim.o.lines / 4))
 end

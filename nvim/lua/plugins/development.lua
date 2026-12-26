@@ -127,6 +127,11 @@ return {
           ["<D-z>"] = { "u", desc = "Undo" },
           ["<D-S-z>"] = { "<C-r>", desc = "Redo" },
           ["<D-s>"] = { "<Cmd>write<CR>", desc = "Save file" },
+
+          -- Disable Vim command-line history window (prevents accidental q: instead of :q)
+          ["q:"] = { "<Nop>", desc = "Disable command-line window" },
+          ["q/"] = { "<Nop>", desc = "Disable search history window" },
+          ["q?"] = { "<Nop>", desc = "Disable backward search history window" },
         },
         i = {
           ["<F7>"] = { bottom_terminal, desc = "Bottom terminal" },

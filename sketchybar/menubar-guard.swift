@@ -1,12 +1,15 @@
 import AppKit
 import ApplicationServices
+import Carbon
 import CoreGraphics
 import CoreServices
 import Foundation
+import IOKit
+import IOKit.hidsystem
 
 // =============================================================================
 // menubar-guard — Main-Display HID Guard + Instant Popup Dismiss + Dynamic Island
-//                 Native Notification Interceptor (macOS Sequoia)
+//                 Native Notification Interceptor + Caps Lock IM Toggle
 //
 // 1. HID-level top-edge clamp on primary display only (blocks native menu bar reveal;
 //    hold Option ⌥ to reveal intentionally; secondary displays remain untouched).
@@ -15,6 +18,10 @@ import Foundation
 // 4. Native NotificationCenter AX observer: captures incoming system banners,
 //    stores 30-minute notification history in /tmp/sketchybar_notifications.json,
 //    animates a preview followed by a 7-second Dynamic Island capsule, and cleanly dismisses native banners.
+// 5. Hardware-level Caps Lock remap (HID Caps Lock 0x700000039 -> F18 0x70000006D):
+//    - Short press (< 1.0s): instant ABC <-> Sogou Pinyin toggle (rapid taps never trigger long press).
+//    - Continuous hold (>= 1.0s): toggles real macOS Caps Lock state & keyboard LED.
+//    - Auto-reapplies mapping on Bluetooth keyboard reconnect & system wake.
 // =============================================================================
 
 let mouseClampMargin: CGFloat = 4.0
@@ -42,6 +49,236 @@ let allPopups = [
 
 var globalTap: CFMachPort?
 var lastDragClampTime: TimeInterval = 0
+
+// Caps Lock -> F18 short-press (IM toggle) / 1.0s continuous long-press (real Caps Lock)
+let capsRemapKeycode: Int64 = 79          // kVK_F18 (HID Usage 0x70000006D)
+let capsLongPressSeconds: TimeInterval = 1.0
+let imSwitchQueue = DispatchQueue(label: "menubar-guard.im-switch")
+let hidRemapQueue = DispatchQueue(label: "menubar-guard.hid-remap")
+let macismBin = "/opt/homebrew/bin/macism"
+let imSwitchBin = "\(NSHomeDirectory())/.config/sketchybar/im-switch"
+let abcInputSourceID = "com.apple.keylayout.ABC"
+let sogouInputSourceID = "com.sogou.inputmethod.sogou.pinyin"
+// 0x700000039 (Caps Lock) -> 0x70000006D (F18)
+let capsHidSetPayload = "{\"UserKeyMapping\":[{\"HIDKeyboardModifierMappingSrc\":30064771129,\"HIDKeyboardModifierMappingDst\":30064771181}]}"
+let capsHidClearPayload = "{\"UserKeyMapping\":[]}"
+
+var capsIsDown = false
+var capsLongTriggered = false
+var capsPressToken: UInt64 = 0
+var capsLongWorkItem: DispatchWorkItem?
+var capsRemapDebounceWorkItem: DispatchWorkItem?
+var lastRequestedIM: String?
+var lastRequestedIMTime: TimeInterval = 0
+var hidNotifyPort: IONotificationPortRef?
+var hidAddedIterator: io_iterator_t = 0
+var sigTermSource: DispatchSourceSignal?
+var sigIntSource: DispatchSourceSignal?
+
+func runHidutil(_ payload: String, wait: Bool = false) {
+    let exec = {
+        let task = Process()
+        task.launchPath = "/usr/bin/hidutil"
+        task.arguments = ["property", "--set", payload]
+        task.standardOutput = Pipe()
+        task.standardError = Pipe()
+        try? task.run()
+        task.waitUntilExit()
+    }
+    if wait {
+        exec()
+    } else {
+        hidRemapQueue.async(execute: exec)
+    }
+}
+
+func applyCapsLockHidMapping() {
+    runHidutil(capsHidSetPayload, wait: false)
+}
+
+func clearCapsLockHidMappingSync() {
+    runHidutil(capsHidClearPayload, wait: true)
+}
+
+func scheduleCapsLockHidReapply(after delay: TimeInterval = 0.6) {
+    capsRemapDebounceWorkItem?.cancel()
+    let item = DispatchWorkItem {
+        applyCapsLockHidMapping()
+    }
+    capsRemapDebounceWorkItem = item
+    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+}
+
+func toggleSystemCapsLock() {
+    let svc = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(kIOHIDSystemClass))
+    guard svc != 0 else { return }
+    var conn: io_connect_t = 0
+    let kr = IOServiceOpen(svc, mach_task_self_, UInt32(kIOHIDParamConnectType), &conn)
+    IOObjectRelease(svc)
+    guard kr == KERN_SUCCESS, conn != 0 else { return }
+    defer { IOServiceClose(conn) }
+    var state = false
+    if IOHIDGetModifierLockState(conn, Int32(kIOHIDCapsLockState), &state) == KERN_SUCCESS {
+        let nextState = !state
+        IOHIDSetModifierLockState(conn, Int32(kIOHIDCapsLockState), nextState)
+        logMsg("CAPSLOCK 1s hold -> \(nextState ? "ON" : "OFF")")
+    }
+}
+
+func readLiveInputSourceID() -> String {
+    let task = Process()
+    if FileManager.default.isExecutableFile(atPath: macismBin) {
+        task.launchPath = macismBin
+        task.arguments = []
+    } else {
+        task.launchPath = imSwitchBin
+        task.arguments = ["get"]
+    }
+    let pipe = Pipe()
+    task.standardOutput = pipe
+    task.standardError = Pipe()
+    do {
+        try task.run()
+        task.waitUntilExit()
+        let raw = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        return raw.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "|").first ?? ""
+    } catch {
+        return ""
+    }
+}
+
+func toggleInputSourceFromCaps() {
+    imSwitchQueue.async {
+        let now = ProcessInfo.processInfo.systemUptime
+        let effectiveCurrent: String
+        if let recent = lastRequestedIM, (now - lastRequestedIMTime) < 0.25 {
+            effectiveCurrent = recent
+        } else {
+            effectiveCurrent = readLiveInputSourceID()
+        }
+        let target = (effectiveCurrent.contains("ABC") || effectiveCurrent.hasSuffix(".US"))
+            ? sogouInputSourceID
+            : abcInputSourceID
+        lastRequestedIM = target
+        lastRequestedIMTime = now
+
+        let task = Process()
+        if FileManager.default.isExecutableFile(atPath: macismBin) {
+            task.launchPath = macismBin
+            task.arguments = [target]
+        } else {
+            task.launchPath = imSwitchBin
+            task.arguments = ["set", target]
+        }
+        task.standardOutput = Pipe()
+        task.standardError = Pipe()
+        try? task.run()
+        task.waitUntilExit()
+    }
+}
+
+func handleCapsRemapEvent(_ type: CGEventType, _ event: CGEvent) -> Bool {
+    guard event.getIntegerValueField(.keyboardEventKeycode) == capsRemapKeycode else {
+        return false
+    }
+    if type == .keyDown {
+        // Ignore OS key-repeat events while held; only a fresh physical keyDown starts the 1.0s hold timer.
+        if event.getIntegerValueField(.keyboardEventAutorepeat) != 0 {
+            return true
+        }
+        capsLongWorkItem?.cancel()
+        capsPressToken &+= 1
+        let token = capsPressToken
+        capsIsDown = true
+        capsLongTriggered = false
+        let work = DispatchWorkItem {
+            guard capsIsDown && capsPressToken == token && !capsLongTriggered else { return }
+            capsLongTriggered = true
+            toggleSystemCapsLock()
+        }
+        capsLongWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + capsLongPressSeconds, execute: work)
+        return true
+    }
+    if type == .keyUp {
+        capsLongWorkItem?.cancel()
+        capsLongWorkItem = nil
+        let shouldToggleIM = capsIsDown && !capsLongTriggered
+        capsIsDown = false
+        capsLongTriggered = false
+        capsPressToken &+= 1
+        if shouldToggleIM {
+            toggleInputSourceFromCaps()
+        }
+        return true
+    }
+    return false
+}
+
+func setupCapsLockRemapWatchers() {
+    applyCapsLockHidMapping()
+    // Re-apply shortly after startup in case a previous menubar-guard cleared mapping on SIGTERM during restart.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        applyCapsLockHidMapping()
+    }
+
+    let wsnc = NSWorkspace.shared.notificationCenter
+    _ = wsnc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { applyCapsLockHidMapping() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4.5) { applyCapsLockHidMapping() }
+    }
+    _ = wsnc.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { _ in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { applyCapsLockHidMapping() }
+    }
+
+    // Re-apply mapping whenever a HID device (e.g. Bluetooth Rainy 75 waking/reconnecting) attaches.
+    if let port = IONotificationPortCreate(kIOMainPortDefault) {
+        hidNotifyPort = port
+        let src = IONotificationPortGetRunLoopSource(port).takeUnretainedValue()
+        CFRunLoopAddSource(CFRunLoopGetMain(), src, .commonModes)
+        let match = IOServiceMatching("IOHIDEventService")
+        let kr = IOServiceAddMatchingNotification(
+            port,
+            kIOMatchedNotification,
+            match,
+            { _, iter in
+                var matched = false
+                while case let svc = IOIteratorNext(iter), svc != 0 {
+                    matched = true
+                    IOObjectRelease(svc)
+                }
+                if matched {
+                    DispatchQueue.main.async {
+                        scheduleCapsLockHidReapply(after: 0.6)
+                    }
+                }
+            },
+            nil,
+            &hidAddedIterator
+        )
+        if kr == KERN_SUCCESS {
+            while case let svc = IOIteratorNext(hidAddedIterator), svc != 0 {
+                IOObjectRelease(svc)
+            }
+        }
+    }
+
+    // Restore native Caps Lock cleanly when menubar-guard is terminated.
+    signal(SIGTERM, SIG_IGN)
+    signal(SIGINT, SIG_IGN)
+    let handleTerm = {
+        clearCapsLockHidMappingSync()
+        exit(0)
+    }
+    let termSrc = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    termSrc.setEventHandler(handler: handleTerm)
+    termSrc.resume()
+    sigTermSource = termSrc
+    let intSrc = DispatchSource.makeSignalSource(signal: SIGINT, queue: .main)
+    intSrc.setEventHandler(handler: handleTerm)
+    intSrc.resume()
+    sigIntSource = intSrc
+}
 
 // Notification tracking state
 struct NotifItem: Codable {
@@ -897,14 +1134,13 @@ let layoutPort = CFMessagePortCreateLocal(nil, "local.dofiles.layout-events.\(ge
 }, nil, nil)
 if let layoutPort { CFMessagePortSetDispatchQueue(layoutPort, DispatchQueue.main) }
 
-let mask: CGEventMask = (1 << CGEventType.mouseMoved.rawValue)
-    | (1 << CGEventType.keyDown.rawValue)
-    | (1 << CGEventType.leftMouseDown.rawValue)
-    | (1 << CGEventType.rightMouseDown.rawValue)
-    | (1 << CGEventType.leftMouseDragged.rawValue)
-    | (1 << CGEventType.rightMouseDragged.rawValue)
-    | (1 << CGEventType.otherMouseDragged.rawValue)
-    | (1 << CGEventType.leftMouseUp.rawValue)
+let monitoredEvents: [CGEventType] = [
+    .mouseMoved, .keyDown, .keyUp,
+    .leftMouseDown, .rightMouseDown,
+    .leftMouseDragged, .rightMouseDragged, .otherMouseDragged,
+    .leftMouseUp
+]
+let mask: CGEventMask = monitoredEvents.reduce(0) { $0 | (CGEventMask(1) << $1.rawValue) }
 
 let callback: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
@@ -914,8 +1150,12 @@ let callback: CGEventTapCallBack = { _, type, event, _ in
         return Unmanaged.passUnretained(event)
     }
 
-    if type == .keyDown {
-        if event.flags.contains(.maskCommand),
+    if type == .keyDown || type == .keyUp {
+        if handleCapsRemapEvent(type, event) {
+            return nil
+        }
+        if type == .keyDown,
+           event.flags.contains(.maskCommand),
            event.flags.intersection([.maskControl, .maskAlternate, .maskShift]).isEmpty,
            event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
             let code = event.getIntegerValueField(.keyboardEventKeycode)
@@ -1228,6 +1468,7 @@ let monitorTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { 
 }
 let watchdog = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { _ in
     if !isSketchyBarRunning() {
+        clearCapsLockHidMappingSync()
         exit(0)
     }
 }
@@ -1235,5 +1476,6 @@ RunLoop.current.add(notifTimer, forMode: .common)
 RunLoop.current.add(monitorTimer, forMode: .common)
 RunLoop.current.add(watchdog, forMode: .common)
 
+setupCapsLockRemapWatchers()
 clampFocusedWindowBelowBar()
 nsApp.run()

@@ -110,17 +110,13 @@ sogou_action() {
             refresh_sogou_popup
             ;;
         prefs)
-            # SogouPreference stays alive with 0 windows after closing ×, causing `open` to show menu only.
-            # If no AeroSpace window exists for it, restart the process cleanly so its window always appears!
             local pref_win
             pref_win=$(aerospace list-windows --all --format '%{window-id}|%{app-bundle-id}' 2>/dev/null | awk -F'|' '$2 == "com.sogou.SogouPreference" {print $1; exit}')
             if [ -n "$pref_win" ]; then
                 aerospace move-node-to-workspace --window-id "$pref_win" "$(aerospace list-workspaces --focused 2>/dev/null | head -n 1)" 2>/dev/null || true
-                aerospace focus --window-id "$pref_win" 2>/dev/null || open "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app"
+                aerospace focus --window-id "$pref_win" 2>/dev/null || "$CONFIG_DIR/im-switch" prefs >/dev/null 2>&1
             else
-                pkill -x "SogouPreference" 2>/dev/null || true
-                sleep 0.15
-                open "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app"
+                "$CONFIG_DIR/im-switch" prefs >/dev/null 2>&1 || open "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
             fi
             ;;
         skin)

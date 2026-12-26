@@ -44,9 +44,95 @@ is_clash_running() {
     pgrep -x "ClashX" >/dev/null 2>&1
 }
 
+sogou_item_args() {
+    local cur_raw cur_id
+    cur_raw=$("$CONFIG_DIR/im-switch" get 2>/dev/null || true)
+    cur_id="${cur_raw%%|*}"
+    if [[ "$cur_id" == *sogou* ]]; then
+        SOGOU_ARGS=(
+            --set tray.sogou
+                drawing=on
+                icon.drawing=off
+                background.color="$TRANSPARENT"
+                background.border_width=0
+                background.image="$CONFIG_DIR/icons/sogou.png"
+                background.image.drawing=on
+                background.image.scale=0.22
+        )
+    else
+        SOGOU_ARGS=(
+            --set tray.sogou
+                drawing=on
+                icon="A"
+                icon.drawing=on
+                icon.color="$PEARL_WHITE"
+                icon.padding_left=7
+                icon.padding_right=7
+                background.image.drawing=off
+                background.color=0x337cc4ff
+                background.border_color=0x887cc4ff
+                background.border_width=1
+        )
+    fi
+}
+
+refresh_sogou_popup() {
+    local cur_raw cur_id cur_name
+    cur_raw=$("$CONFIG_DIR/im-switch" get 2>/dev/null || echo "|未知")
+    cur_id="${cur_raw%%|*}"
+    cur_name="${cur_raw#*|}"
+    [ -z "$cur_name" ] && cur_name="未知"
+
+    local cn_ic="○" cn_col="$MUTED_SLATE" cn_lcol="$SOFT_WHITE"
+    local abc_ic="○" abc_col="$MUTED_SLATE" abc_lcol="$SOFT_WHITE"
+    if [[ "$cur_id" == *sogou* ]]; then
+        cn_ic="●"; cn_col="$MINT_GREEN"; cn_lcol="$PEARL_WHITE"
+    elif [[ "$cur_id" == *ABC* ]] || [[ "$cur_id" == *.US ]]; then
+        abc_ic="●"; abc_col="$STAR_CYAN"; abc_lcol="$PEARL_WHITE"
+    fi
+
+    sketchybar \
+        --set sogou.pop.status label="当前输入法：${cur_name}（右键图标快切）" \
+        --set sogou.pop.cn icon="$cn_ic" icon.color="$cn_col" label.color="$cn_lcol" \
+        --set sogou.pop.abc icon="$abc_ic" icon.color="$abc_col" label.color="$abc_lcol"
+}
+
+sogou_action() {
+    local act="$1"
+    local arg="$2"
+    close_all_popups
+    case "$act" in
+        set)
+            [ -n "$arg" ] && "$CONFIG_DIR/im-switch" set "$arg" >/dev/null 2>&1 || true
+            sleep 0.05
+            sogou_item_args
+            sketchybar "${SOGOU_ARGS[@]}"
+            refresh_sogou_popup
+            ;;
+        prefs)
+            open "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app"
+            ;;
+        skin)
+            open "/Library/Input Methods/SogouInput.app/Contents/SGSkinManager.app"
+            ;;
+        sys)
+            open "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
+            ;;
+    esac
+}
+
 update_tray() {
     local any=0
     local args=()
+
+    # 0. Sogou Input Method / Active Input Source (shows Sogou icon when CN, A badge when ABC)
+    if [ -d "/Library/Input Methods/SogouInput.app" ] && [ -x "$CONFIG_DIR/im-switch" ]; then
+        any=1
+        sogou_item_args
+        args+=("${SOGOU_ARGS[@]}")
+    else
+        args+=(--set tray.sogou drawing=off popup.drawing=off)
+    fi
 
     # 1. Clash (Clash Verge / ClashX) — uses real Clash Verge app icon + smart app-aware switcher
     if is_clash_running; then
@@ -274,6 +360,7 @@ toggle_popup() {
     local item="$1"
     if toggle_popup_fast "$item"; then
         case "$item" in
+            "tray.sogou")     refresh_sogou_popup & ;;
             "tray.clash")     refresh_clash_popup & ;;
             "tray.aerospace") refresh_aerospace_popup & ;;
             "tray.orbstack")  refresh_orb_popup & ;;
@@ -283,9 +370,14 @@ toggle_popup() {
 
 case "$1" in
     "prewarm")
+        if [ -x "$CONFIG_DIR/im-switch" ]; then refresh_sogou_popup; fi
         refresh_clash_popup
         refresh_aerospace_popup
         if pgrep -x OrbStack >/dev/null; then refresh_orb_popup; fi
+        exit 0
+        ;;
+    "sogou")
+        sogou_action "$2" "$3"
         exit 0
         ;;
     "chat")
@@ -323,6 +415,13 @@ case "$1" in
 esac
 
 case "$SENDER" in
+    "input_source_change")
+        if [ -d "/Library/Input Methods/SogouInput.app" ] && [ -x "$CONFIG_DIR/im-switch" ]; then
+            sogou_item_args
+            sketchybar "${SOGOU_ARGS[@]}"
+            refresh_sogou_popup &
+        fi
+        ;;
     "aerospace_workspace_change")
         if pgrep -x "AeroSpace" >/dev/null 2>&1; then
             ws="${FOCUSED_WORKSPACE:-$(aerospace list-workspaces --focused 2>/dev/null | head -n 1)}"
@@ -333,6 +432,17 @@ case "$SENDER" in
         ;;
     "mouse.clicked")
         case "$NAME" in
+            "tray.sogou")
+                if [ "$BUTTON" = "right" ]; then
+                    "$CONFIG_DIR/im-switch" toggle >/dev/null 2>&1 || true
+                    sleep 0.05
+                    sogou_item_args
+                    sketchybar "${SOGOU_ARGS[@]}"
+                    refresh_sogou_popup &
+                else
+                    toggle_popup "tray.sogou"
+                fi
+                ;;
             "tray.clash")
                 toggle_popup "tray.clash"
                 ;;

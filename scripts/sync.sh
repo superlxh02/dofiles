@@ -47,8 +47,10 @@ readonly FILE_MAP=(
     "sketchybar/colors.sh|${HOME}/.config/sketchybar/colors.sh|0644"
     "sketchybar/menubar-guard.swift|${HOME}/.config/sketchybar/menubar-guard.swift|0644"
     "sketchybar/app-menu.swift|${HOME}/.config/sketchybar/app-menu.swift|0644"
+    "sketchybar/im-switch.swift|${HOME}/.config/sketchybar/im-switch.swift|0644"
     "sketchybar/icons/clash.png|${HOME}/.config/sketchybar/icons/clash.png|0644"
     "sketchybar/icons/orbstack_menubar.png|${HOME}/.config/sketchybar/icons/orbstack_menubar.png|0644"
+    "sketchybar/icons/sogou.png|${HOME}/.config/sketchybar/icons/sogou.png|0644"
     "vicinae/settings.json|${HOME}/.config/vicinae/settings.json|0644"
     "vicinae/themes/deepseek-abyss.toml|${HOME}/.local/share/vicinae/themes/deepseek-abyss.toml|0644"
     "clash/Script.js|${HOME}/Library/Application Support/io.github.clash-verge-rev.clash-verge-rev/profiles/Script.js|0644"
@@ -134,6 +136,10 @@ build_swift_helpers() {
     if [[ -f "${HOME}/.config/sketchybar/app-menu.swift" ]]; then
         echo "  编译 SketchyBar 应用菜单桥接工具: app-menu"
         swiftc -O "${HOME}/.config/sketchybar/app-menu.swift" -o "${HOME}/.config/sketchybar/app-menu"
+    fi
+    if [[ -f "${HOME}/.config/sketchybar/im-switch.swift" ]]; then
+        echo "  编译 SketchyBar 输入法切换工具: im-switch"
+        swiftc -O "${HOME}/.config/sketchybar/im-switch.swift" -o "${HOME}/.config/sketchybar/im-switch"
     fi
 }
 

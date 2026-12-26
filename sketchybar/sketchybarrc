@@ -842,6 +842,59 @@ sketchybar \
         label="打开 Clash Verge 主界面" label.padding_right=14 background.height=28 \
         click_script="$PLUGIN_DIR/tray_apps.sh clash_open"
 
+sketchybar --add event input_source_change
+
+sketchybar --add item tray.sogou right \
+    --set tray.sogou \
+        drawing=off \
+        icon="A" \
+        icon.font="$FONT_NUM:Bold:12.5" \
+        icon.color="$ICE_BLUE" \
+        icon.padding_left=0 \
+        icon.padding_right=0 \
+        icon.drawing=off \
+        label.drawing=off \
+        width=26 \
+        background.drawing=on \
+        background.color="$TRANSPARENT" \
+        background.border_color="$TRANSPARENT" \
+        background.border_width=0 \
+        background.height=22 \
+        background.corner_radius=6 \
+        background.image="$CONFIG_DIR/icons/sogou.png" \
+        background.image.drawing=on \
+        background.image.scale=0.22 \
+        padding_left=2 \
+        padding_right=2 \
+        popup.align=right \
+        script="$PLUGIN_DIR/tray_apps.sh" \
+    --subscribe tray.sogou input_source_change mouse.clicked mouse.entered mouse.exited mouse.exited.global
+
+sketchybar \
+    --add item sogou.pop.status popup.tray.sogou \
+    --set sogou.pop.status icon="󰌌" icon.color="$STAR_CYAN" icon.padding_left=12 icon.padding_right=8 \
+        label="输入法：检测中…" label.font="$FONT_LABEL:Semibold:13.5" label.padding_right=14 background.height=30 \
+    --add item sogou.pop.cn popup.tray.sogou \
+    --set sogou.pop.cn icon="○" icon.color="$MUTED_SLATE" icon.padding_left=12 icon.padding_right=8 \
+        label="切换：搜狗拼音" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh sogou set com.sogou.inputmethod.sogou.pinyin" \
+    --add item sogou.pop.abc popup.tray.sogou \
+    --set sogou.pop.abc icon="○" icon.color="$MUTED_SLATE" icon.padding_left=12 icon.padding_right=8 \
+        label="切换：ABC (英文)" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh sogou set com.apple.keylayout.ABC" \
+    --add item sogou.pop.prefs popup.tray.sogou \
+    --set sogou.pop.prefs icon="󰒓" icon.color="$WARM_PEARL" icon.padding_left=12 icon.padding_right=8 \
+        label="打开搜狗偏好设置" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh sogou prefs" \
+    --add item sogou.pop.skin popup.tray.sogou \
+    --set sogou.pop.skin icon="󰏘" icon.color="$PERIWINKLE" icon.padding_left=12 icon.padding_right=8 \
+        label="搜狗外观与皮肤管理" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh sogou skin" \
+    --add item sogou.pop.sys popup.tray.sogou \
+    --set sogou.pop.sys icon="󰖷" icon.color="$ICE_BLUE" icon.padding_left=12 icon.padding_right=8 \
+        label="系统键盘与输入法设置" label.padding_right=14 background.height=28 \
+        click_script="$PLUGIN_DIR/tray_apps.sh sogou sys"
+
 sketchybar --add item tray.pad_l right \
     --set tray.pad_l \
         drawing=off \
@@ -851,7 +904,7 @@ sketchybar --add item tray.pad_l right \
         padding_left=0 \
         padding_right=0
 
-sketchybar --add bracket tray_island tray.pad_l tray.clash tray.wechat tray.feishu tray.wecom tray.qq tray.aerospace tray.orbstack tray.pad_r \
+sketchybar --add bracket tray_island tray.pad_l tray.sogou tray.clash tray.wechat tray.feishu tray.wecom tray.qq tray.aerospace tray.orbstack tray.pad_r \
     --set tray_island \
         background.drawing=off \
         background.color="$ISLAND_BG" \

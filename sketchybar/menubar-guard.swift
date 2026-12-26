@@ -35,7 +35,7 @@ let ignoredActivateBundles: Set<String> = [
 
 let allPopups = [
     "deepseek_logo", "front_app", "weather", "dynamic_island",
-    "cpu_pct", "wifi", "tray.clash", "tray.wechat", "tray.qq", "tray.wecom", "tray.feishu",
+    "cpu_pct", "wifi", "tray.sogou", "tray.clash", "tray.wechat", "tray.qq", "tray.wecom", "tray.feishu",
     "tray.aerospace", "tray.orbstack", "bluetooth", "volume",
     "battery", "clock"
 ]
@@ -1200,6 +1200,21 @@ func watchRoutedApps() {
     }
 }
 watchRoutedApps()
+
+// Live input source change observer -> instantly updates SketchyBar Sogou/ABC indicator
+let imChangeObserver = DistributedNotificationCenter.default().addObserver(
+    forName: NSNotification.Name("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"),
+    object: nil,
+    queue: .main
+) { _ in
+    let task = Process()
+    task.launchPath = sketchybarBin
+    task.arguments = ["--trigger", "input_source_change"]
+    task.standardOutput = Pipe()
+    task.standardError = Pipe()
+    try? task.run()
+}
+_ = imChangeObserver
 
 // Attach NotificationCenter AX observer + periodic lightweight scan (0.35s)
 // NOTE: AeroSpace workspace sync runs ONLY on explicit Dock clicks (leftMouseDown on Dock),

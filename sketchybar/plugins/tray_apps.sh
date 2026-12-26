@@ -114,9 +114,11 @@ sogou_action() {
             pref_win=$(aerospace list-windows --all --format '%{window-id}|%{app-bundle-id}' 2>/dev/null | awk -F'|' '$2 == "com.sogou.SogouPreference" {print $1; exit}')
             if [ -n "$pref_win" ]; then
                 aerospace move-node-to-workspace --window-id "$pref_win" "$(aerospace list-workspaces --focused 2>/dev/null | head -n 1)" 2>/dev/null || true
-                aerospace focus --window-id "$pref_win" 2>/dev/null || "$CONFIG_DIR/im-switch" prefs >/dev/null 2>&1
+                aerospace focus --window-id "$pref_win" 2>/dev/null || open -a "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app" --args -SGPreferences -0 -0 -0 -0
             else
-                "$CONFIG_DIR/im-switch" prefs >/dev/null 2>&1 || open "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
+                pkill -x "SogouPreference" 2>/dev/null || true
+                sleep 0.1
+                open -a "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app" --args -SGPreferences -0 -0 -0 -0
             fi
             ;;
         skin)

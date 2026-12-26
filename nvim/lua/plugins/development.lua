@@ -86,6 +86,9 @@ return {
     "AstroNvim/astrocore",
     ---@type AstroCoreOpts
     opts = {
+      diagnostics = {
+        update_in_insert = true,
+      },
       options = {
         opt = {
           clipboard = "unnamedplus",

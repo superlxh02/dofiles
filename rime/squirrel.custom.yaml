@@ -8,55 +8,55 @@ patch:
     color_scheme: deepseek_abyss
     color_scheme_dark: deepseek_abyss
 
-    # 一行 8 个候选词（横向线性布局 + 行内编码）
+    # 一行 8 个候选词（双层悬浮 HUD：上方星光青拼音 + 下方一行 8 词，告别输入框丑陋黑下划线）
     candidate_list_layout: linear
     text_orientation: horizontal
-    inline_preedit: true
+    inline_preedit: false
     inline_candidate: false
     memorize_size: true
 
-    # macOS 原生液态毛玻璃通透效果（无厚边框，通体玻璃 + 悬浮发光高亮胶囊）
+    # 深海液态毛玻璃（高对比深靛蓝，在白底网页上也绝不发灰）
     translucency: true
     mutual_exclusive: true
     show_paging: false
-    alpha: 0.96
+    alpha: 0.98
 
-    # 现代大圆角悬浮胶囊几何 + 高亮项发光投影
-    corner_radius: 14
-    hilited_corner_radius: 10
-    border_height: 5
-    border_width: 8
-    line_spacing: 6
-    spacing: 10
-    shadow_size: 10
+    # 紧凑精致几何（小巧利落 + 高亮胶囊微光投影）
+    corner_radius: 11
+    hilited_corner_radius: 7
+    border_height: 4
+    border_width: 7
+    line_spacing: 4
+    spacing: 6
+    shadow_size: 6
     surrounding_extra_expansion: -1
-    candidate_format: ' [label] [candidate][comment] '
+    candidate_format: '[label] [candidate][comment]'
 
-    # JetBrainsMono Nerd Font Mono (英文/数字/序号) + 苹方 (清晰中文回退)
+    # JetBrainsMono Nerd Font Mono (紧凑锐利 14pt) + 苹方中文
     font_face: 'JetBrainsMono Nerd Font Mono, PingFang SC'
-    font_point: 17
+    font_point: 14
     label_font_face: 'JetBrainsMono Nerd Font Mono'
-    label_font_point: 13
+    label_font_point: 11.5
     comment_font_face: 'JetBrainsMono Nerd Font Mono, PingFang SC'
-    comment_font_point: 13
+    comment_font_point: 11.5
 
   preset_color_schemes:
     deepseek_abyss:
-      name: DeepSeek Abyss Neon Glass／深海霓虹玻璃
+      name: DeepSeek Abyss Cyber HUD／深海赛博玻璃
       author: lxh
-      # 注意：Squirrel 默认颜色格式为 0xAABBGGRR（BGR 顺序）
-      # 省略 border_color 以消除外圈厚边，呈现通体液态毛玻璃 + 霓虹钴蓝悬浮高亮胶囊
-      back_color: 0xa8221007                   # #071022 @ 66% 液态深海毛玻璃（透壁纸不糊字）
-      candidate_text_color: 0xfffff1e6         # #e6f1ff 冰霜亮白候选词
-      label_color: 0xffbd8b6b                  # #6b8bbd 冷静钢蓝序号
+      # Squirrel 默认颜色格式为 0xAABBGGRR（BGR 顺序）
+      # 86% 深海午夜蓝底色：白底窗口下依然深邃通透、不发灰
+      back_color: 0xdc281408                   # #081428 @ 86% 深邃午夜海蓝毛玻璃
+      candidate_text_color: 0xfffff0e2         # #e2f0ff 冰晶亮白候选词
+      label_color: 0xffd49664                  # #6496d4 清晰冰蓝序号
       comment_text_color: 0xd9ffd567           # #67d5ff 星光青辅码/提示
-      text_color: 0xffcea68d                   # #8da6ce 编码文字
+      text_color: 0xffd49664                   # #6496d4 已选编码
       preedit_back_color: 0x00000000           # 编码区纯透明融入毛玻璃
-      hilited_text_color: 0xffffd567           # #67d5ff 电光星辰青高亮编码
-      hilited_back_color: 0x44eb6325           # #2563eb 淡淡电光蓝编码底
-      hilited_candidate_back_color: 0xf0ff6b2f # #2f6bff 高饱和 DeepSeek 霓虹钴蓝悬浮胶囊
+      hilited_text_color: 0xffffe258           # #58e2ff 激光星辰青高亮拼音
+      hilited_back_color: 0x26ff6224           # #2462ff 极淡钴蓝拼音光晕
+      hilited_candidate_back_color: 0xe6ff6224 # #2462ff DeepSeek 霓虹钴蓝高亮胶囊
       hilited_candidate_text_color: 0xffffffff # #ffffff 纯白高对比选中字
-      hilited_candidate_label_color: 0xfffff97d # #7df9ff 霓虹冰青选中序号
+      hilited_candidate_label_color: 0xfffff066 # #66f0ff 激光冰青选中序号
       hilited_comment_text_color: 0xffffeac7   # #c7eaff 柔青选中提示
 
   # ===========================================================================

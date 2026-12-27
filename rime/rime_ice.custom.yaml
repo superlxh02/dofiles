@@ -1,0 +1,8 @@
+# rime_ice.custom.yaml — 挂载扩展词库 + Neovim/SketchyBar 无感英文切换 Lua 处理器
+patch:
+  # 挂载 计算机(THUOCL_IT) + 人工智能/大模型 + 日常办公 扩展词库
+  translator/dictionary: rime_ice_custom
+  melt_eng/dictionary: melt_eng_custom
+
+  # 将 force_ascii Lua 处理器置于最前（先于 ascii_composer），确保即使在英文态也能干净吞掉 F19/F18
+  engine/processors/@before 0: lua_processor@*force_ascii

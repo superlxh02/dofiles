@@ -1,0 +1,12 @@
+# Rime dictionary
+# encoding: utf-8
+# 雾凇拼音 + 计算机(THUOCL_IT) + 人工智能/大模型 + 日常办公扩展词库
+---
+name: rime_ice_custom
+version: "2026-12-27"
+import_tables:
+  - rime_ice
+  - cn_dicts/ai_llm
+  - cn_dicts/office_daily
+  - cn_dicts/thuocl_it
+...

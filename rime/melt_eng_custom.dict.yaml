@@ -1,0 +1,10 @@
+# Rime dictionary
+# encoding: utf-8
+# 雾凇英文词库 + 计算机/AI/开发工具高频英文词库
+---
+name: melt_eng_custom
+version: "2026-12-27"
+import_tables:
+  - en_dicts/tech_ai
+  - melt_eng
+...

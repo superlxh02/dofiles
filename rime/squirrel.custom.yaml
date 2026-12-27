@@ -1,0 +1,243 @@
+# squirrel.custom.yaml — DeepSeek Abyss Glass 皮肤 + jbmononf 字体 + 分应用默认中/英文
+patch:
+  # 关闭系统原生中/英切换弹窗通知（状态直接由 SketchyBar 托盘显示）
+  show_notifications_when: never
+  keyboard_layout: default
+
+  style:
+    color_scheme: deepseek_abyss
+    color_scheme_dark: deepseek_abyss
+
+    # 一行 8 个候选词（横向线性布局 + 行内编码）
+    candidate_list_layout: linear
+    text_orientation: horizontal
+    inline_preedit: true
+    inline_candidate: false
+    memorize_size: true
+
+    # macOS 原生毛玻璃通透效果
+    translucency: true
+    mutual_exclusive: true
+    show_paging: false
+
+    # 现代圆角胶囊几何（简洁 + 炫酷）
+    corner_radius: 12
+    hilited_corner_radius: 8
+    border_height: 5
+    border_width: 8
+    border_color_width: 1
+    line_spacing: 6
+    spacing: 8
+    shadow_size: 0
+    candidate_format: '[label] [candidate][comment]'
+
+    # JetBrainsMono Nerd Font Mono (英文/数字/序号) + 苹方 (清晰中文回退)
+    font_face: 'JetBrainsMono Nerd Font Mono, PingFang SC'
+    font_point: 16
+    label_font_face: 'JetBrainsMono Nerd Font Mono'
+    label_font_point: 13
+    comment_font_face: 'JetBrainsMono Nerd Font Mono, PingFang SC'
+    comment_font_point: 13
+
+  preset_color_schemes:
+    deepseek_abyss:
+      name: DeepSeek Abyss Glass／深海玻璃
+      author: lxh
+      # 注意：Squirrel 默认颜色格式为 0xAABBGGRR（BGR 顺序）
+      # 对齐 SketchyBar / Kitty / Vicinae 的 DeepSeek Abyss 配色
+      back_color: 0xd9261309                   # #091326 @ 85% 深海毛玻璃底色
+      border_color: 0x8cffc47c                 # #7cc4ff @ 55% 冰蓝发光细边框
+      candidate_text_color: 0xfffce9dc         # #dce9fc 亮雪白候选词
+      label_color: 0xffcea68d                  # #8da6ce 柔和冰灰序号
+      comment_text_color: 0xccffc47c           # #7cc4ff 冰蓝辅码/提示
+      text_color: 0xffcea68d                   # #8da6ce 编码文字
+      hilited_text_color: 0xffffd567           # #67d5ff 星光青高亮编码
+      hilited_back_color: 0x55542c16           # #162c54 柔和深蓝编码底
+      hilited_candidate_back_color: 0xebeb6325 # #2563eb DeepSeek 电光钴蓝选中胶囊
+      hilited_candidate_text_color: 0xfffff8f4 # #f4f8ff 珍珠白选中字
+      hilited_candidate_label_color: 0xffffe69a # #9ae6ff 星光青选中序号
+      hilited_comment_text_color: 0xfffce9dc   # #dce9fc 选中提示
+
+  # ===========================================================================
+  # 分应用默认输入状态：
+  # - 终端 / 代码编辑器 / IDE / 启动器 -> 鼠须管英文 (ascii_mode: true) + Vim 联动
+  # - 浏览器 / 聊天 / 音乐 / 视频 / 办公 / AI 对话 -> 鼠须管中文 (ascii_mode: false)
+  # ===========================================================================
+  app_options:
+    # --- 终端软件（默认鼠须管英文 + vim_mode 按 Esc 自动切鼠须管英文） ---
+    net.kovidgoyal.kitty:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+    com.apple.Terminal:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+    com.googlecode.iterm2:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+    com.mitchellh.ghostty:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+    com.github.wez.wezterm:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+    org.alacritty:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+    com.termius.mac:
+      ascii_mode: true
+      no_inline: true
+      vim_mode: true
+
+    # --- 代码编辑器 / IDE / 开发工具（默认鼠须管英文） ---
+    com.microsoft.VSCode:
+      ascii_mode: true
+      vim_mode: true
+    dev.zed.Zed:
+      ascii_mode: true
+      vim_mode: true
+    dev.zed.Zed-Preview:
+      ascii_mode: true
+      vim_mode: true
+    com.deeix.winc:
+      ascii_mode: true
+      vim_mode: true
+    com.todesktop.230313mzl4w4u92:   # Cursor
+      ascii_mode: true
+      vim_mode: true
+    com.apple.dt.Xcode:
+      ascii_mode: true
+    com.huawei.devecostudio.ds:      # DevEco Studio
+      ascii_mode: true
+    com.jetbrains.CLion:
+      ascii_mode: true
+    com.jetbrains.rustrover:
+      ascii_mode: true
+    com.jetbrains.pycharm:
+      ascii_mode: true
+    com.jetbrains.pycharm.ce:
+      ascii_mode: true
+    com.jetbrains.intellij:
+      ascii_mode: true
+    com.jetbrains.intellij.ce:
+      ascii_mode: true
+    com.jetbrains.goland:
+      ascii_mode: true
+    com.jetbrains.WebStorm:
+      ascii_mode: true
+    com.jetbrains.datagrip:
+      ascii_mode: true
+    com.jetbrains.rider:
+      ascii_mode: true
+    com.jetbrains.PhpStorm:
+      ascii_mode: true
+    com.jetbrains.RubyMine:
+      ascii_mode: true
+    com.jetbrains.fleet:
+      ascii_mode: true
+    com.jetbrains.AppCode:
+      ascii_mode: true
+    com.postmanlabs.mac:
+      ascii_mode: true
+    com.navicat.NavicatPremiumLite:
+      ascii_mode: true
+    dev.kdrag0n.MacVirt:             # OrbStack
+      ascii_mode: true
+
+    # --- 快速启动器（默认鼠须管英文） ---
+    com.vicinaehq.Vicinae:
+      ascii_mode: true
+    com.apple.Spotlight:
+      ascii_mode: true
+    com.raycast.macos:
+      ascii_mode: true
+
+    # --- 浏览器（默认鼠须管中文 + inline 修复） ---
+    com.google.Chrome:
+      ascii_mode: false
+      inline: true
+    com.apple.Safari:
+      ascii_mode: false
+      inline: true
+    com.microsoft.edgemac:
+      ascii_mode: false
+      inline: true
+    company.thebrowser.Browser:
+      ascii_mode: false
+      inline: true
+    org.mozilla.firefox:
+      ascii_mode: false
+    com.brave.Browser:
+      ascii_mode: false
+      inline: true
+
+    # --- 聊天 / 办公 / 笔记 / AI 对话（默认鼠须管中文） ---
+    com.tencent.xinWeChat:
+      ascii_mode: false
+    com.tencent.qq:
+      ascii_mode: false
+    com.tencent.WeWorkMac:
+      ascii_mode: false
+    com.bytedance.macos.feishu:
+      ascii_mode: false
+    com.electron.lark:
+      ascii_mode: false
+    com.tencent.meeting:
+      ascii_mode: false
+    com.kingsoft.wpsoffice.mac:
+      ascii_mode: false
+    md.obsidian:
+      ascii_mode: false
+    abnerworks.Typora:
+      ascii_mode: false
+    net.xmind.vana.app:
+      ascii_mode: false
+    com.apple.iWork.Keynote:
+      ascii_mode: false
+    com.apple.iWork.Pages:
+      ascii_mode: false
+    com.apple.iWork.Numbers:
+      ascii_mode: false
+    com.openai.chat:
+      ascii_mode: false
+    com.anthropic.claudefordesktop:
+      ascii_mode: false
+    com.google.GeminiMacOS:
+      ascii_mode: false
+    com.deepseek.dsh:
+      ascii_mode: false
+    com.google.antigravity:
+      ascii_mode: false
+    com.tencent.workbuddy.mac:
+      ascii_mode: false
+
+    # --- 音乐 / 视频 / 娱乐（默认鼠须管中文） ---
+    com.netease.163music:
+      ascii_mode: false
+    com.tencent.QQMusicMac:
+      ascii_mode: false
+    com.apple.Music:
+      ascii_mode: false
+    com.bilibili.bilibiliPC:
+      ascii_mode: false
+    com.youku.mac:
+      ascii_mode: false
+    com.iqiyi.player:
+      ascii_mode: false
+    com.tencent.tenvideo:
+      ascii_mode: false
+    com.mgtv.pcclientx:
+      ascii_mode: false
+    com.bytedance.douyin.desktop:
+      ascii_mode: false
+    com.colliderli.iina:
+      ascii_mode: false
+    org.videolan.vlc:
+      ascii_mode: false
+    com.apple.QuickTimePlayerX:
+      ascii_mode: false

@@ -45,18 +45,13 @@ vim.api.nvim_create_autocmd({ "VimLeave", "VimSuspend", "FocusLost" }, {
   callback = function() set_kitty_nvim_var(false) end,
 })
 
--- Auto-switch macOS input source back to ABC English when leaving Insert/Cmdline
--- or returning to Neovim in Normal mode (uses macism, with fallback to our im-switch).
-local DEFAULT_IM = "com.apple.keylayout.ABC"
+-- Auto-switch Squirrel (Rime) into its internal English (ascii_mode) when leaving
+-- Insert/Cmdline or returning to Neovim in Normal mode — never switches to macOS ABC.
 local function switch_to_english_im()
   if vim.fn.has "mac" ~= 1 or #vim.api.nvim_list_uis() == 0 then return end
-  if vim.fn.executable "macism" == 1 then
-    vim.system({ "macism", DEFAULT_IM })
-  else
-    local fallback = vim.fn.expand "~/.config/sketchybar/im-switch"
-    if vim.fn.executable(fallback) == 1 then
-      vim.system({ fallback, "set", DEFAULT_IM })
-    end
+  local helper = vim.fn.expand "~/.config/sketchybar/im-switch"
+  if vim.fn.executable(helper) == 1 then
+    vim.system({ helper, "rime-en" })
   end
 end
 

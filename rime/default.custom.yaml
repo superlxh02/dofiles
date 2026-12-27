@@ -1,0 +1,19 @@
+# default.custom.yaml — 雾凇拼音全局自定义
+patch:
+  # 只启用雾凇拼音（简洁无冗余方案）
+  schema_list:
+    - schema: rime_ice
+
+  # 一行显示 8 个候选词
+  menu:
+    page_size: 8
+
+  # 手动中英文切换：左右 Shift 均可单按切换，已输入编码直接上屏（流畅不丢字）
+  ascii_composer:
+    good_old_caps_lock: true
+    switch_key:
+      Caps_Lock: clear
+      Shift_L: commit_code
+      Shift_R: commit_code
+      Control_L: noop
+      Control_R: noop

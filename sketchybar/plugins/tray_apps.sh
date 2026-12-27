@@ -44,24 +44,45 @@ is_clash_running() {
     pgrep -x "ClashX" >/dev/null 2>&1
 }
 
-sogou_item_args() {
-    local cur_raw cur_id
+RIME_STATE_FILE="/tmp/rime_ascii_mode"
+SQUIRREL_BIN="/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
+
+rime_item_args() {
+    local cur_raw cur_id rime_ascii="0"
     cur_raw=$("$CONFIG_DIR/im-switch" get 2>/dev/null || true)
     cur_id="${cur_raw%%|*}"
-    if [[ "$cur_id" == *sogou* ]]; then
-        SOGOU_ARGS=(
-            --set tray.sogou
-                drawing=on
-                icon.drawing=off
-                background.color="$TRANSPARENT"
-                background.border_width=0
-                background.image="$CONFIG_DIR/icons/sogou.png"
-                background.image.drawing=on
-                background.image.scale=0.22
-        )
+    [ -f "$RIME_STATE_FILE" ] && rime_ascii=$(tr -d '[:space:]' < "$RIME_STATE_FILE" 2>/dev/null || echo "0")
+
+    if [[ "$cur_id" == *Squirrel* || "$cur_id" == *rime* ]]; then
+        if [ "$rime_ascii" = "1" ]; then
+            RIME_ARGS=(
+                --set tray.rime
+                    drawing=on
+                    icon="A"
+                    icon.drawing=on
+                    icon.color="$STAR_CYAN"
+                    icon.padding_left=7
+                    icon.padding_right=7
+                    background.image.drawing=off
+                    background.color=0x337cc4ff
+                    background.border_color=0x887cc4ff
+                    background.border_width=1
+            )
+        else
+            RIME_ARGS=(
+                --set tray.rime
+                    drawing=on
+                    icon.drawing=off
+                    background.color="$TRANSPARENT"
+                    background.border_width=0
+                    background.image="$CONFIG_DIR/icons/squirrel.png"
+                    background.image.drawing=on
+                    background.image.scale=0.22
+            )
+        fi
     else
-        SOGOU_ARGS=(
-            --set tray.sogou
+        RIME_ARGS=(
+            --set tray.rime
                 drawing=on
                 icon="A"
                 icon.drawing=on
@@ -70,61 +91,56 @@ sogou_item_args() {
                 icon.padding_right=7
                 background.image.drawing=off
                 background.color=0x337cc4ff
-                background.border_color=0x887cc4ff
+                background.border_color=0x667cc4ff
                 background.border_width=1
         )
     fi
 }
 
-refresh_sogou_popup() {
-    local cur_raw cur_id cur_name
+refresh_rime_popup() {
+    local cur_raw cur_id cur_name rime_ascii="0" status_text
     cur_raw=$("$CONFIG_DIR/im-switch" get 2>/dev/null || echo "|未知")
     cur_id="${cur_raw%%|*}"
     cur_name="${cur_raw#*|}"
-    [ -z "$cur_name" ] && cur_name="未知"
+    [ -f "$RIME_STATE_FILE" ] && rime_ascii=$(tr -d '[:space:]' < "$RIME_STATE_FILE" 2>/dev/null || echo "0")
 
-    local cn_ic="○" cn_col="$MUTED_SLATE" cn_lcol="$SOFT_WHITE"
-    local abc_ic="○" abc_col="$MUTED_SLATE" abc_lcol="$SOFT_WHITE"
-    if [[ "$cur_id" == *sogou* ]]; then
-        cn_ic="●"; cn_col="$MINT_GREEN"; cn_lcol="$PEARL_WHITE"
-    elif [[ "$cur_id" == *ABC* ]] || [[ "$cur_id" == *.US ]]; then
-        abc_ic="●"; abc_col="$STAR_CYAN"; abc_lcol="$PEARL_WHITE"
+    if [[ "$cur_id" == *Squirrel* || "$cur_id" == *rime* ]]; then
+        if [ "$rime_ascii" = "1" ]; then
+            status_text="鼠须管 · 英文模式（Shift 切中英）"
+        else
+            status_text="鼠须管 · 中文模式（雾凇拼音）"
+        fi
+    else
+        [ -z "$cur_name" ] && cur_name="未知"
+        status_text="当前输入法：${cur_name}（点击切回鼠须管）"
     fi
 
-    sketchybar \
-        --set sogou.pop.status label="当前输入法：${cur_name}（右键图标快切）" \
-        --set sogou.pop.cn icon="$cn_ic" icon.color="$cn_col" label.color="$cn_lcol" \
-        --set sogou.pop.abc icon="$abc_ic" icon.color="$abc_col" label.color="$abc_lcol"
+    sketchybar --set rime.pop.status label="$status_text"
 }
 
-sogou_action() {
+rime_action() {
     local act="$1"
-    local arg="$2"
     close_all_popups
     case "$act" in
-        set)
-            [ -n "$arg" ] && "$CONFIG_DIR/im-switch" set "$arg" >/dev/null 2>&1 || true
-            sleep 0.05
-            sogou_item_args
-            sketchybar "${SOGOU_ARGS[@]}"
-            refresh_sogou_popup
+        toggle)
+            "$CONFIG_DIR/im-switch" rime-toggle >/dev/null 2>&1 || true
+            sleep 0.06
+            rime_item_args
+            sketchybar "${RIME_ARGS[@]}"
+            refresh_rime_popup
             ;;
-        prefs)
-            local pref_win
-            pref_win=$(aerospace list-windows --all --format '%{window-id}|%{app-bundle-id}' 2>/dev/null | awk -F'|' '$2 == "com.sogou.SogouPreference" {print $1; exit}')
-            if [ -n "$pref_win" ]; then
-                aerospace move-node-to-workspace --window-id "$pref_win" "$(aerospace list-workspaces --focused 2>/dev/null | head -n 1)" 2>/dev/null || true
-                aerospace focus --window-id "$pref_win" 2>/dev/null || open -a "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app" --args -SGPreferences -0 -0 -0 -0
-            else
-                pkill -x "SogouPreference" 2>/dev/null || true
-                sleep 0.1
-                open -a "/Library/Input Methods/SogouInput.app/Contents/SogouPreference.app" --args -SGPreferences -0 -0 -0 -0
+        deploy)
+            if [ -x "$SQUIRREL_BIN" ]; then
+                "$SQUIRREL_BIN" --reload >/dev/null 2>&1 &
             fi
             ;;
-        skin)
-            pkill -x "SGSkinManager" 2>/dev/null || true
-            sleep 0.15
-            open "/Library/Input Methods/SogouInput.app/Contents/SGSkinManager.app"
+        sync)
+            if [ -x "$SQUIRREL_BIN" ]; then
+                "$SQUIRREL_BIN" --sync >/dev/null 2>&1 &
+            fi
+            ;;
+        dir)
+            open "$HOME/Library/Rime"
             ;;
         sys)
             open "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
@@ -136,13 +152,13 @@ update_tray() {
     local any=0
     local args=()
 
-    # 0. Sogou Input Method / Active Input Source (shows Sogou icon when CN, A badge when ABC)
-    if [ -d "/Library/Input Methods/SogouInput.app" ] && [ -x "$CONFIG_DIR/im-switch" ]; then
+    # 0. Squirrel (Rime) Input Method (shows Squirrel icon in CN, crisp A badge in Squirrel EN)
+    if [ -x "$CONFIG_DIR/im-switch" ] && { [ -d "/Library/Input Methods/Squirrel.app" ] || [ -d "$HOME/Library/Rime" ]; }; then
         any=1
-        sogou_item_args
-        args+=("${SOGOU_ARGS[@]}")
+        rime_item_args
+        args+=("${RIME_ARGS[@]}")
     else
-        args+=(--set tray.sogou drawing=off popup.drawing=off)
+        args+=(--set tray.rime drawing=off popup.drawing=off)
     fi
 
     # 1. Clash (Clash Verge / ClashX) — uses real Clash Verge app icon + smart app-aware switcher
@@ -371,7 +387,7 @@ toggle_popup() {
     local item="$1"
     if toggle_popup_fast "$item"; then
         case "$item" in
-            "tray.sogou")     refresh_sogou_popup & ;;
+            "tray.rime")      refresh_rime_popup & ;;
             "tray.clash")     refresh_clash_popup & ;;
             "tray.aerospace") refresh_aerospace_popup & ;;
             "tray.orbstack")  refresh_orb_popup & ;;
@@ -381,14 +397,14 @@ toggle_popup() {
 
 case "$1" in
     "prewarm")
-        if [ -x "$CONFIG_DIR/im-switch" ]; then refresh_sogou_popup; fi
+        if [ -x "$CONFIG_DIR/im-switch" ]; then refresh_rime_popup; fi
         refresh_clash_popup
         refresh_aerospace_popup
         if pgrep -x OrbStack >/dev/null; then refresh_orb_popup; fi
         exit 0
         ;;
-    "sogou")
-        sogou_action "$2" "$3"
+    "rime")
+        rime_action "$2"
         exit 0
         ;;
     "chat")
@@ -427,10 +443,10 @@ esac
 
 case "$SENDER" in
     "input_source_change")
-        if [ -d "/Library/Input Methods/SogouInput.app" ] && [ -x "$CONFIG_DIR/im-switch" ]; then
-            sogou_item_args
-            sketchybar "${SOGOU_ARGS[@]}"
-            refresh_sogou_popup &
+        if [ -x "$CONFIG_DIR/im-switch" ]; then
+            rime_item_args
+            sketchybar "${RIME_ARGS[@]}"
+            refresh_rime_popup &
         fi
         ;;
     "aerospace_workspace_change")
@@ -443,15 +459,15 @@ case "$SENDER" in
         ;;
     "mouse.clicked")
         case "$NAME" in
-            "tray.sogou")
+            "tray.rime")
                 if [ "$BUTTON" = "right" ]; then
-                    "$CONFIG_DIR/im-switch" toggle >/dev/null 2>&1 || true
-                    sleep 0.05
-                    sogou_item_args
-                    sketchybar "${SOGOU_ARGS[@]}"
-                    refresh_sogou_popup &
+                    "$CONFIG_DIR/im-switch" rime-toggle >/dev/null 2>&1 || true
+                    sleep 0.06
+                    rime_item_args
+                    sketchybar "${RIME_ARGS[@]}"
+                    refresh_rime_popup &
                 else
-                    toggle_popup "tray.sogou"
+                    toggle_popup "tray.rime"
                 fi
                 ;;
             "tray.clash")

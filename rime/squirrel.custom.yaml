@@ -65,34 +65,36 @@ patch:
   # - 浏览器 / 聊天 / 音乐 / 视频 / 办公 / AI 对话 -> 鼠须管中文 (ascii_mode: false)
   # ===========================================================================
   app_options:
-    # --- 终端软件（默认鼠须管英文 + vim_mode 按 Esc 自动切鼠须管英文） ---
+    # --- 终端软件（默认鼠须管英文 + vim_mode 按 Esc/Ctrl+[/Ctrl+C 自动切鼠须管英文） ---
+    # 注意：Kitty 等现代 GPU 终端必须用 inline: true，否则 Squirrel 的 no_inline 会插入全角空格占位符
+    # 且退格删除时会触发 commitComposition 直接把原始拼音当英文上屏
     net.kovidgoyal.kitty:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
     com.apple.Terminal:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
     com.googlecode.iterm2:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
     com.mitchellh.ghostty:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
     com.github.wez.wezterm:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
     org.alacritty:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
     com.termius.mac:
       ascii_mode: true
-      no_inline: true
+      inline: true
       vim_mode: true
 
     # --- 代码编辑器 / IDE / 开发工具（默认鼠须管英文） ---

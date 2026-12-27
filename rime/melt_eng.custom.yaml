@@ -1,0 +1,3 @@
+# melt_eng.custom.yaml — 让英文次翻译器使用包含 AI/计算机词库的 melt_eng_custom
+patch:
+  translator/dictionary: melt_eng_custom

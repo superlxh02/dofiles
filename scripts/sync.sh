@@ -55,6 +55,7 @@ readonly FILE_MAP=(
     "rime/default.custom.yaml|${HOME}/Library/Rime/default.custom.yaml|0644"
     "rime/squirrel.custom.yaml|${HOME}/Library/Rime/squirrel.custom.yaml|0644"
     "rime/rime_ice.custom.yaml|${HOME}/Library/Rime/rime_ice.custom.yaml|0644"
+    "rime/melt_eng.custom.yaml|${HOME}/Library/Rime/melt_eng.custom.yaml|0644"
     "rime/rime_ice_custom.dict.yaml|${HOME}/Library/Rime/rime_ice_custom.dict.yaml|0644"
     "rime/melt_eng_custom.dict.yaml|${HOME}/Library/Rime/melt_eng_custom.dict.yaml|0644"
     "rime/lua/force_ascii.lua|${HOME}/Library/Rime/lua/force_ascii.lua|0644"

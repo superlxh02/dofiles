@@ -46,26 +46,25 @@ vim.api.nvim_create_autocmd({ "VimLeave", "VimSuspend", "FocusLost" }, {
 })
 
 -- Auto-switch Squirrel (Rime) into its internal English (ascii_mode) when leaving
--- Insert/Cmdline or returning to Neovim in Normal mode — never switches to macOS ABC.
+-- Insert mode or returning to Neovim in Normal mode — never switches to macOS ABC.
+-- Note: Squirrel's native `vim_mode: true` handles <Esc> directly; this deferred check
+-- only acts as a fallback (e.g. <C-c> or FocusGained) if Squirrel is still in CN mode.
 local function switch_to_english_im()
   if vim.fn.has "mac" ~= 1 or #vim.api.nvim_list_uis() == 0 then return end
-  local helper = vim.fn.expand "~/.config/sketchybar/im-switch"
-  if vim.fn.executable(helper) == 1 then
-    vim.system({ helper, "rime-en" })
-  end
+  vim.defer_fn(function()
+    local m = vim.api.nvim_get_mode().mode
+    if m == "i" or m == "R" or m == "c" then return end
+    local helper = vim.fn.expand "~/.config/sketchybar/im-switch"
+    if vim.fn.executable(helper) == 1 then
+      vim.system({ helper, "rime-en" })
+    end
+  end, 40)
 end
 
 local im_grp = vim.api.nvim_create_augroup("AutoEnglishInputMethod", { clear = true })
-vim.api.nvim_create_autocmd({ "VimEnter", "InsertLeave", "CmdlineLeave" }, {
+vim.api.nvim_create_autocmd({ "VimEnter", "InsertLeave", "FocusGained" }, {
   group = im_grp,
   callback = switch_to_english_im,
-})
-vim.api.nvim_create_autocmd("FocusGained", {
-  group = im_grp,
-  callback = function()
-    local m = vim.api.nvim_get_mode().mode
-    if m ~= "i" and m ~= "R" and m ~= "c" then switch_to_english_im() end
-  end,
 })
 
 local function bottom_panel_height()

@@ -5,6 +5,7 @@
 name: melt_eng_custom
 version: "2026-12-27"
 import_tables:
-  - en_dicts/tech_ai
-  - melt_eng
+  - en_dicts/tech_ai      # 计算机 / AI / 现代开发工具高频词
+  - en_dicts/en_ext       # 雾凇英文缩写补充
+  - en_dicts/en           # 雾凇英文主词库
 ...

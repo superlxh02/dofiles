@@ -20,12 +20,11 @@ patch:
     mutual_exclusive: true
     show_paging: false
 
-    # 现代圆角胶囊几何（简洁 + 炫酷）
-    corner_radius: 12
-    hilited_corner_radius: 8
-    border_height: 5
-    border_width: 8
-    border_color_width: 1
+    # 现代圆角胶囊几何（简洁 + 炫酷，2px 精致冰蓝细边框）
+    corner_radius: 10
+    hilited_corner_radius: 7
+    border_height: 2
+    border_width: 2
     line_spacing: 6
     spacing: 8
     shadow_size: 0
@@ -46,7 +45,7 @@ patch:
       # 注意：Squirrel 默认颜色格式为 0xAABBGGRR（BGR 顺序）
       # 对齐 SketchyBar / Kitty / Vicinae 的 DeepSeek Abyss 配色
       back_color: 0xd9261309                   # #091326 @ 85% 深海毛玻璃底色
-      border_color: 0x8cffc47c                 # #7cc4ff @ 55% 冰蓝发光细边框
+      border_color: 0x66ffc47c                 # #7cc4ff @ 40% 冰蓝细发光边框
       candidate_text_color: 0xfffce9dc         # #dce9fc 亮雪白候选词
       label_color: 0xffcea68d                  # #8da6ce 柔和冰灰序号
       comment_text_color: 0xccffc47c           # #7cc4ff 冰蓝辅码/提示

@@ -1,12 +1,18 @@
 # Rime dictionary
 # encoding: utf-8
-# 雾凇拼音 + 计算机(THUOCL_IT) + 人工智能/大模型 + 日常办公扩展词库
+# 雾凇拼音完整词库 + 计算机(THUOCL_IT) + 人工智能/大模型 + 日常办公扩展词库
+# 注意：Rime 的 import_tables 不会递归展开子词库的 import_tables，必须平铺列出所有词表
 ---
 name: rime_ice_custom
 version: "2026-12-27"
 import_tables:
-  - rime_ice
-  - cn_dicts/ai_llm
-  - cn_dicts/office_daily
-  - cn_dicts/thuocl_it
+  - cn_dicts/8105         # 雾凇字表（必须首位，用于自动注音）
+  - cn_dicts/base         # 雾凇基础词库
+  - cn_dicts/ext          # 雾凇扩展词库
+  - cn_dicts/tencent      # 腾讯词向量大词库
+  - cn_dicts/others       # 雾凇杂项容错词
+  - cn_dicts/ai_llm       # 人工智能 / 大模型 / 具身智能 / 系统开发词库
+  - cn_dicts/office_daily # 日常办公 / 职场协作词库
+  - cn_dicts/thuocl_it    # 清华大学开源计算机 IT 词库（12,854 条）
+  - rime_ice              # 雾凇大写字母与数字造词规则
 ...
